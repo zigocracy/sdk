@@ -1,5 +1,7 @@
 package com.zigocracy.sdk.zig.diagnostics
 
+import com.zigocracy.sdk.zig.syntax.TokenKind
+
 sealed interface DiagnosticCode {
 	val severity: DiagnosticSeverity
 
@@ -35,5 +37,24 @@ sealed interface DiagnosticCode {
 		override val severity: DiagnosticSeverity = DiagnosticSeverity.Error
 	) : DiagnosticCode {
 		AmbiguousCommentStyle(DiagnosticSeverity.Warning);
+	}
+
+	/**
+	 * Syntax diagnostics reported when the structure of Zig source code is invalid or incomplete.
+	 *
+	 * Variants carry structured [TokenKind] payloads when a specific token is involved, so callers
+	 * can inspect the token directly and each [DiagnosticLocalizer] can phrase messages naturally
+	 * in its own language.
+	 */
+	public sealed interface ParserError : DiagnosticCode {
+		override val severity: DiagnosticSeverity get() = DiagnosticSeverity.Error
+
+		@JvmRecord
+		data class ExpectedToken(val expected: TokenKind) : ParserError
+
+		data object ExpectedExpression : ParserError
+
+		@JvmRecord
+		data class UnexpectedToken(val found: TokenKind) : ParserError
 	}
 }

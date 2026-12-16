@@ -1,5 +1,7 @@
 package com.zigocracy.sdk.zig.diagnostics
 
+import com.zigocracy.sdk.zig.syntax.TokenKind
+
 /**
  * Built-in English implementation of [DiagnosticLocalizer].
  */
@@ -93,5 +95,166 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			help = "Write digits after `e` or `p`, for example `1e5` or `0x1p2`.",
 		)
 		// endregion
+
+		// region ParserError
+		is DiagnosticCode.ParserError.ExpectedToken -> DiagnosticPresentation(
+			message = "Expected ${describeToken(code.expected)}",
+		)
+
+		DiagnosticCode.ParserError.ExpectedExpression -> DiagnosticPresentation(
+			message = "Expected expression",
+		)
+
+		is DiagnosticCode.ParserError.UnexpectedToken -> DiagnosticPresentation(
+			message = "Unexpected ${describeToken(code.found)}",
+		)
+		// endregion
+	}
+
+	private fun describeToken(kind: TokenKind): String = when (kind) {
+		// region Punctuation
+		TokenKind.LeftParen -> "opening parenthesis `(`"
+		TokenKind.RightParen -> "closing parenthesis `)`"
+		TokenKind.LeftBrace -> "opening brace `{`"
+		TokenKind.RightBrace -> "closing brace `}`"
+		TokenKind.LeftBracket -> "opening bracket `[`"
+		TokenKind.RightBracket -> "closing bracket `]`"
+		TokenKind.Comma -> "comma `,`"
+		TokenKind.Semicolon -> "semicolon `;`"
+		TokenKind.Colon -> "colon `:`"
+		TokenKind.Dot -> "dot `.`"
+		TokenKind.Range -> "range operator `..`"
+		TokenKind.Ellipsis -> "ellipsis `...`"
+		// endregion
+
+		// region Operator
+		TokenKind.Assign -> "assignment operator `=`"
+		TokenKind.FatArrow -> "arrow `=>`"
+		TokenKind.SkinnyArrow -> "arrow `->`"
+		TokenKind.QuestionMark -> "question mark `?`"
+		TokenKind.ExclamationMark -> "exclamation mark `!`"
+		TokenKind.Tilde -> "bitwise NOT operator `~`"
+		TokenKind.PtrDereference -> "dereference operator `.*`"
+		TokenKind.OptionalUnwrap -> "optional unwrap operator `.?`"
+		TokenKind.Plus -> "operator `+`"
+		TokenKind.Minus -> "operator `-`"
+		TokenKind.Asterisk -> "operator `*`"
+		TokenKind.Slash -> "operator `/`"
+		TokenKind.Percent -> "operator `%`"
+		TokenKind.Concat -> "concatenation operator `++`"
+		TokenKind.Repeat -> "repetition operator `**`"
+		TokenKind.ErrorSetMerge -> "error set merge operator `||`"
+		TokenKind.Equals -> "equality operator `==`"
+		TokenKind.NotEquals -> "inequality operator `!=`"
+		TokenKind.LessThan -> "operator `<`"
+		TokenKind.LessEqual -> "operator `<=`"
+		TokenKind.GreaterThan -> "operator `>`"
+		TokenKind.GreaterEqual -> "operator `>=`"
+		TokenKind.BitwiseAnd -> "operator `&`"
+		TokenKind.BitwiseOr -> "operator `|`"
+		TokenKind.BitwiseXor -> "operator `^`"
+		TokenKind.Shl -> "left shift operator `<<`"
+		TokenKind.Shr -> "right shift operator `>>`"
+		TokenKind.PlusWrap -> "wrapping addition operator `+%`"
+		TokenKind.MinusWrap -> "wrapping subtraction operator `-%`"
+		TokenKind.AsteriskWrap -> "wrapping multiplication operator `*%`"
+		TokenKind.PlusSaturate -> "saturating addition operator `+|`"
+		TokenKind.MinusSaturate -> "saturating subtraction operator `-|`"
+		TokenKind.AsteriskSaturate -> "saturating multiplication operator `*|`"
+		TokenKind.ShlSaturate -> "saturating left shift operator `<<|`"
+		// endregion
+
+		// region Assignment Operators
+		TokenKind.PlusAssign -> "assignment operator `+=`"
+		TokenKind.MinusAssign -> "assignment operator `-=`"
+		TokenKind.AsteriskAssign -> "assignment operator `*=`"
+		TokenKind.SlashAssign -> "assignment operator `/=`"
+		TokenKind.PercentAssign -> "assignment operator `%=`"
+		TokenKind.BitwiseAndAssign -> "assignment operator `&=`"
+		TokenKind.BitwiseOrAssign -> "assignment operator `|=`"
+		TokenKind.BitwiseXorAssign -> "assignment operator `^=`"
+		TokenKind.ShlAssign -> "assignment operator `<<=`"
+		TokenKind.ShrAssign -> "assignment operator `>>=`"
+		TokenKind.PlusWrapAssign -> "assignment operator `+%=`"
+		TokenKind.MinusWrapAssign -> "assignment operator `-%=`"
+		TokenKind.AsteriskWrapAssign -> "assignment operator `*%=`"
+		TokenKind.PlusSaturateAssign -> "assignment operator `+|=`"
+		TokenKind.MinusSaturateAssign -> "assignment operator `-|=`"
+		TokenKind.AsteriskSaturateAssign -> "assignment operator `*|=`"
+		TokenKind.ShlSaturateAssign -> "assignment operator `<<|=`"
+		// endregion
+
+		// region Identifiers
+		TokenKind.BuiltinIdentifier -> "builtin identifier"
+		TokenKind.Identifier -> "identifier"
+		TokenKind.BlankIdentifier -> "underscore `_`"
+		// endregion
+
+		// region Keywords
+		TokenKind.AddrspaceKeyword -> "keyword `addrspace`"
+		TokenKind.AlignKeyword -> "keyword `align`"
+		TokenKind.AllowzeroKeyword -> "keyword `allowzero`"
+		TokenKind.AndKeyword -> "keyword `and`"
+		TokenKind.AnyframeKeyword -> "keyword `anyframe`"
+		TokenKind.AnytypeKeyword -> "keyword `anytype`"
+		TokenKind.AsmKeyword -> "keyword `asm`"
+		TokenKind.BreakKeyword -> "keyword `break`"
+		TokenKind.CallconvKeyword -> "keyword `callconv`"
+		TokenKind.CatchKeyword -> "keyword `catch`"
+		TokenKind.ComptimeKeyword -> "keyword `comptime`"
+		TokenKind.ConstKeyword -> "keyword `const`"
+		TokenKind.ContinueKeyword -> "keyword `continue`"
+		TokenKind.DeferKeyword -> "keyword `defer`"
+		TokenKind.ElseKeyword -> "keyword `else`"
+		TokenKind.EnumKeyword -> "keyword `enum`"
+		TokenKind.ErrdeferKeyword -> "keyword `errdefer`"
+		TokenKind.ErrorKeyword -> "keyword `error`"
+		TokenKind.ExportKeyword -> "keyword `export`"
+		TokenKind.ExternKeyword -> "keyword `extern`"
+		TokenKind.FnKeyword -> "keyword `fn`"
+		TokenKind.ForKeyword -> "keyword `for`"
+		TokenKind.IfKeyword -> "keyword `if`"
+		TokenKind.InlineKeyword -> "keyword `inline`"
+		TokenKind.LinksectionKeyword -> "keyword `linksection`"
+		TokenKind.NoaliasKeyword -> "keyword `noalias`"
+		TokenKind.NoinlineKeyword -> "keyword `noinline`"
+		TokenKind.NosuspendKeyword -> "keyword `nosuspend`"
+		TokenKind.OpaqueKeyword -> "keyword `opaque`"
+		TokenKind.OrKeyword -> "keyword `or`"
+		TokenKind.OrelseKeyword -> "keyword `orelse`"
+		TokenKind.PackedKeyword -> "keyword `packed`"
+		TokenKind.PubKeyword -> "keyword `pub`"
+		TokenKind.ResumeKeyword -> "keyword `resume`"
+		TokenKind.ReturnKeyword -> "keyword `return`"
+		TokenKind.StructKeyword -> "keyword `struct`"
+		TokenKind.SuspendKeyword -> "keyword `suspend`"
+		TokenKind.SwitchKeyword -> "keyword `switch`"
+		TokenKind.TestKeyword -> "keyword `test`"
+		TokenKind.ThreadlocalKeyword -> "keyword `threadlocal`"
+		TokenKind.TryKeyword -> "keyword `try`"
+		TokenKind.UnionKeyword -> "keyword `union`"
+		TokenKind.UnreachableKeyword -> "keyword `unreachable`"
+		TokenKind.VarKeyword -> "keyword `var`"
+		TokenKind.VolatileKeyword -> "keyword `volatile`"
+		TokenKind.WhileKeyword -> "keyword `while`"
+		// endregion
+
+		// region Literals
+		TokenKind.StringLiteral -> "string"
+		TokenKind.MultilineStringPart -> "multiline string"
+		TokenKind.CharLiteral -> "character"
+		TokenKind.IntegerLiteral -> "integer"
+		TokenKind.FloatLiteral -> "floating-point number"
+		// endregion
+
+		// region Trivia
+		TokenKind.Whitespace -> "whitespace"
+		TokenKind.Newline -> "newline"
+		TokenKind.Comment -> "comment"
+		TokenKind.DocComment -> "doc comment"
+		TokenKind.TopLevelDocComment -> "top-level doc comment"
+		// endregion
+
+		TokenKind.UnrecognizedToken -> "unrecognized token"
 	}
 }
