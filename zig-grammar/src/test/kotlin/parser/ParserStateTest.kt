@@ -1,16 +1,12 @@
 package com.zigocracy.sdk.zig.parser
 
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.syntax.NodeEvent
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.TokenEvent
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.impl.StringTextStream
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 

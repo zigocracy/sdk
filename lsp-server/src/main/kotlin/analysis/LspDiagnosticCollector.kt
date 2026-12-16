@@ -1,10 +1,10 @@
 package com.zigocracy.sdk.lsp.analysis
 
-import com.zigocracy.sdk.zig.shared.DiagnosticPresentation
-import com.zigocracy.sdk.zig.shared.EnglishLspDiagnosticLocalizer
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticPresentation
+import com.zigocracy.sdk.zig.diagnostics.EnglishLspDiagnosticLocalizer
 import com.zigocracy.sdk.zig.syntax.TokenEvent
 import org.eclipse.lsp4j.*
-import com.zigocracy.sdk.zig.shared.DiagnosticSeverity as ZigSeverity
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity as ZigSeverity
 import org.eclipse.lsp4j.DiagnosticSeverity as LspSeverity
 
 internal class LspDiagnosticCollector(

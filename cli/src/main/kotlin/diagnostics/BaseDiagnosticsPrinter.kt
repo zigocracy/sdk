@@ -7,9 +7,9 @@ import com.github.ajalt.mordant.terminal.Terminal
 import com.zigocracy.sdk.cli.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
 import com.zigocracy.sdk.cli.syntax_highlight.TokenStyleApplier
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity
 import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
-import com.zigocracy.sdk.zig.shared.DiagnosticSeverity
 import com.zigocracy.sdk.zig.syntax.NodeEvent
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamVisitor

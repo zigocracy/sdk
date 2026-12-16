@@ -1,6 +1,6 @@
 package com.zigocracy.sdk.zig.scanner
 
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.text.CodeUnits
 
 /**

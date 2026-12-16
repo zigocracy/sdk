@@ -1,6 +1,6 @@
 package com.zigocracy.sdk.cli
 
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 
 internal interface DiagnosticLocalizer {
 	fun getMessage(code: DiagnosticCode): String

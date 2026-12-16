@@ -1,7 +1,7 @@
 package com.zigocracy.sdk.zig.scanner.util
 
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
 import com.zigocracy.sdk.zig.text.CodeUnits
 import com.zigocracy.sdk.zig.text.TextReader
 

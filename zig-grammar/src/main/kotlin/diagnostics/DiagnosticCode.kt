@@ -1,4 +1,4 @@
-package com.zigocracy.sdk.zig.shared
+package com.zigocracy.sdk.zig.diagnostics
 
 sealed interface DiagnosticCode {
 	val severity: DiagnosticSeverity

@@ -1,6 +1,6 @@
 package com.zigocracy.sdk.zig.lexer
 
-import com.zigocracy.sdk.zig.shared.DiagnosticSeverity
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity
 import com.zigocracy.sdk.zig.syntax.TokenEvent
 
 
