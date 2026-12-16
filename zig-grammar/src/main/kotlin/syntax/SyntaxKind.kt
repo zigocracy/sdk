@@ -149,16 +149,35 @@ enum class TokenKind : SyntaxKind {
 	// endregion
 
 	// region Trivia
+
+	// region Layout Trivia
 	Whitespace,
 	Newline,
-
 	Comment,
+	// endregion
+
+	// region Doc Comments
 	DocComment,
 	TopLevelDocComment,
 	// endregion
 
+	// endregion
+
 	/** Source text that is not part of any valid lexical token. */
 	UnrecognizedToken;
+
+	/**
+	 * True if this token belongs to layout trivia.
+	 *
+	 * Trivia in Zigocracy is divided into two categories:
+	 * - **Layout trivia:** formatting and regular comments outside grammar rules.
+	 * - **Doc comments:** documentation comments whose placement is part of Zig's grammar.
+	 */
+	val isLayoutTrivia: Boolean
+		get() = when (this) {
+			Whitespace, Newline, Comment -> true
+			else -> false
+		}
 }
 
 enum class NodeKind : SyntaxKind {
