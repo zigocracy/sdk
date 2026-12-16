@@ -37,6 +37,7 @@ enum class TokenKind : SyntaxKind {
 
 	Concat,            // ++
 	Repeat,            // **
+	ErrorSetMerge,     // ||
 
 	Equals,            // ==
 	NotEquals,         // !=
@@ -48,7 +49,6 @@ enum class TokenKind : SyntaxKind {
 	BitwiseAnd,        // &
 	BitwiseOr,         // |
 	BitwiseXor,        // ^
-	LogicalOr,         // ||
 	Shl,               // <<
 	Shr,               // >>
 

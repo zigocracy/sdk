@@ -54,7 +54,7 @@ internal object PunctuationScanner : Scanner {
 		">>" to TokenKind.Shr,
 		"^=" to TokenKind.BitwiseXorAssign,
 		"|=" to TokenKind.BitwiseOrAssign,
-		"||" to TokenKind.LogicalOr,
+		"||" to TokenKind.ErrorSetMerge,
 
 		// --- 1 character ---
 		"!" to TokenKind.ExclamationMark,
