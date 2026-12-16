@@ -21,7 +21,7 @@ interface DiagnosticLocalizer {
 
 infix fun String.withNote(note: String): DiagnosticPresentation = DiagnosticPresentation(this, note)
 
-object EnglishLspDiagnosticLocalizer : DiagnosticLocalizer {
+object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 	override fun localize(code: DiagnosticCode): DiagnosticPresentation = when (code) {
 		is DiagnosticCode.StringError -> when (code) {
 			DiagnosticCode.StringError.UnterminatedString -> "Unterminated string" withNote "Missing a closing double quote (\")."

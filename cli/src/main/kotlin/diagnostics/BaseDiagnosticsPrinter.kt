@@ -4,7 +4,6 @@ import com.github.ajalt.mordant.rendering.TextColors.*
 import com.github.ajalt.mordant.rendering.TextStyles.bold
 import com.github.ajalt.mordant.rendering.TextStyles.reset
 import com.github.ajalt.mordant.terminal.Terminal
-import com.zigocracy.sdk.cli.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
 import com.zigocracy.sdk.cli.syntax_highlight.TokenStyleApplier
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
@@ -42,10 +41,16 @@ internal abstract class BaseDiagnosticsPrinter(
 		return style(text)
 	}
 
-	protected fun buildNote(diagnosticCode: DiagnosticCode): String? {
-		val noteContent = EnglishDiagnosticLocalizer.getNote(diagnosticCode) ?: return null
+	protected fun buildNote(noteContent: String?): String? {
+		if (noteContent == null) return null
 		val notePrefix = (cyan + bold)("note")
 		return "$notePrefix: $noteContent"
+	}
+
+	protected fun buildHelp(helpContent: String?): String? {
+		if (helpContent == null) return null
+		val helpPrefix = (green + bold)("help")
+		return "$helpPrefix: $helpContent"
 	}
 
 	protected fun buildSourceLine(lineIndex: Int): String {

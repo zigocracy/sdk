@@ -1,7 +1,7 @@
 package com.zigocracy.sdk.lsp.analysis
 
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticPresentation
-import com.zigocracy.sdk.zig.diagnostics.EnglishLspDiagnosticLocalizer
+import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
 import org.eclipse.lsp4j.*
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity as ZigSeverity
 import org.eclipse.lsp4j.DiagnosticSeverity as LspSeverity
@@ -24,7 +24,7 @@ internal class LspDiagnosticCollector(
 			val tokenRange = Range(startPos, endPos)
 
 			val lspSeverity = mapSeverity(diag.code.severity)
-			val presentation = EnglishLspDiagnosticLocalizer.localize(diag.code)
+			val presentation = EnglishDiagnosticLocalizer.localize(diag.code)
 
 			val diagnostic = if (supportsRelatedInformation) {
 				encodeWithRelatedInformation(tokenRange, lspSeverity, presentation, uri)
