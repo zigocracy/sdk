@@ -288,14 +288,18 @@ class ParserStateTest {
 
 		@Test
 		fun `forwards lexer diagnostics to the built stream`() {
-			val state = stateOf("\"unterminated")
+			val source = "  \"unterminated"
+			val state = stateOf(source)
 
 			val root = state.startRoot()
 			assertEquals(TokenKind.StringLiteral, state.bump())
 			val stream = state.finishRoot(root, NodeKind.File)
 
-			val allCodes = stream.diagnostics.values.flatten().map { it.code }
-			assertEquals(listOf(DiagnosticCode.StringError.UnterminatedString), allCodes)
+			assertEquals(1, stream.diagnostics.size)
+			val diagnostic = stream.diagnostics.single()
+			assertEquals(DiagnosticCode.StringError.UnterminatedString, diagnostic.code)
+			assertEquals(source.length, diagnostic.startOffset)
+			assertEquals(0, diagnostic.width)
 		}
 	}
 }

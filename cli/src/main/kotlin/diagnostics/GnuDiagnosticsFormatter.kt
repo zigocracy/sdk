@@ -3,9 +3,8 @@ package com.zigocracy.sdk.cli.diagnostics
 import com.github.ajalt.mordant.terminal.Terminal
 import com.zigocracy.sdk.cli.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
-import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
+import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
-import com.zigocracy.sdk.zig.syntax.traverseFromRoot
 import com.zigocracy.sdk.zig.text.LineMap
 import com.zigocracy.sdk.zig.text.SourceFile
 import java.nio.file.Path
@@ -20,7 +19,7 @@ internal object GnuDiagnosticsFormatter : DiagnosticsFormatter {
 		theme: SyntaxHighlightTheme
 	) {
 		val printer = GnuStreamPrinter(terminal, path, sourceFile, stream, theme)
-		stream.traverseFromRoot(printer)
+		printer.printAll()
 	}
 }
 
@@ -32,7 +31,7 @@ internal class GnuStreamPrinter(
 	theme: SyntaxHighlightTheme
 ) : BaseDiagnosticsPrinter(terminal, path, sourceFile, stream, theme) {
 
-	override fun onDiagnosticFound(diagnostic: TokenDiagnostic, coordinates: LineMap.Coordinates) {
+	override fun onDiagnosticFound(diagnostic: SyntaxDiagnostic, coordinates: LineMap.Coordinates) {
 		val severity = buildSeverity(diagnostic.code)
 		val message = EnglishDiagnosticLocalizer.getMessage(diagnostic.code)
 

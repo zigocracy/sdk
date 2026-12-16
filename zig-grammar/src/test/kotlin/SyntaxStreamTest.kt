@@ -1,5 +1,8 @@
 package com.zigocracy.sdk.zig
 
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
@@ -133,6 +136,53 @@ class SyntaxStreamTest {
 			assertThrows(IllegalArgumentException::class.java) {
 				builder.emitNode(futureMark, NodeKind.LiteralExpression)
 			}
+		}
+	}
+
+	@Nested
+	inner class Diagnostics {
+
+		@Test
+		fun `translates token-local diagnostics to document offsets`() {
+			val builder = SyntaxStreamBuilder()
+			val rootMark = builder.recordStart()
+
+			builder.addToken(TokenKind.ConstKeyword, width = 5)
+			builder.addToken(TokenKind.Whitespace, width = 1)
+			builder.addToken(
+				kind = TokenKind.StringLiteral,
+				width = 6,
+				diagnostics = listOf(
+					TokenDiagnostic(DiagnosticCode.StringError.UnknownEscapeSequence, startOffset = 2, width = 2),
+				)
+			)
+			builder.emitNode(rootMark, NodeKind.File)
+
+			val stream = builder.build()
+
+			assertEquals(12, builder.currentOffset)
+			assertEquals(
+				listOf(
+					SyntaxDiagnostic(DiagnosticCode.StringError.UnknownEscapeSequence, startOffset = 8, width = 2)
+				),
+				stream.diagnostics
+			)
+			assertEquals(10, stream.diagnostics.single().endOffset)
+		}
+
+		@Test
+		fun `records direct document diagnostics alongside token diagnostics`() {
+			val builder = SyntaxStreamBuilder()
+			val rootMark = builder.recordStart()
+
+			builder.addToken(TokenKind.IntegerLiteral, width = 2)
+			val direct = SyntaxDiagnostic(DiagnosticCode.NumberError.LeadingZero, startOffset = 0, width = 2)
+			builder.addDiagnostic(direct)
+			builder.emitNode(rootMark, NodeKind.File)
+
+			val stream = builder.build()
+
+			assertEquals(listOf(direct), stream.diagnostics)
 		}
 	}
 }

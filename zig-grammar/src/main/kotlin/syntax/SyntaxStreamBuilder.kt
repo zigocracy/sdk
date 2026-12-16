@@ -1,5 +1,6 @@
 package com.zigocracy.sdk.zig.syntax
 
+import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.text.CodeUnits
 
@@ -12,7 +13,13 @@ import com.zigocracy.sdk.zig.text.CodeUnits
  */
 class SyntaxStreamBuilder {
 	private val events: MutableList<SyntaxEvent> = mutableListOf()
-	private val diagnostics: MutableMap<Int, List<TokenDiagnostic>> = mutableMapOf()
+	private val diagnostics: MutableList<SyntaxDiagnostic> = mutableListOf()
+
+	/**
+	 * Total width in code units of all tokens recorded so far.
+	 */
+	var currentOffset: CodeUnits = 0
+		private set
 
 	/**
 	 * Records a baseline coordinate marking the origin of a future syntax node.
@@ -33,11 +40,25 @@ class SyntaxStreamBuilder {
 	 * The added token becomes part of the grammatical element being built.
 	 */
 	fun addToken(kind: TokenKind, width: CodeUnits, diagnostics: List<TokenDiagnostic> = emptyList()) {
-		val currentIndex = events.size
+		val tokenStart = currentOffset
 		events.add(TokenEvent(kind, width))
-		if (diagnostics.isNotEmpty()) {
-			this.diagnostics[currentIndex] = diagnostics
+		currentOffset += width
+		for (diagnostic in diagnostics) {
+			this.diagnostics.add(
+				SyntaxDiagnostic(
+					code = diagnostic.code,
+					startOffset = tokenStart + diagnostic.startOffset,
+					width = diagnostic.width,
+				)
+			)
 		}
+	}
+
+	/**
+	 * Records a [SyntaxDiagnostic] directly in document coordinates.
+	 */
+	fun addDiagnostic(diagnostic: SyntaxDiagnostic) {
+		diagnostics.add(diagnostic)
 	}
 
 	/**

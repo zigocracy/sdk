@@ -1,6 +1,6 @@
 package com.zigocracy.sdk.zig.syntax
 
-import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
+import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.text.CodeUnits
 
 /**
@@ -32,7 +32,7 @@ import com.zigocracy.sdk.zig.text.CodeUnits
  */
 class SyntaxStream(
 	val events: List<SyntaxEvent>,
-	val diagnostics: Map<Int, List<TokenDiagnostic>>,
+	val diagnostics: List<SyntaxDiagnostic> = emptyList(),
 ) {
 	init {
 		require(events.isNotEmpty()) {
