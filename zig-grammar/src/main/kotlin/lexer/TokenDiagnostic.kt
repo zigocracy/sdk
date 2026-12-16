@@ -4,11 +4,14 @@ import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.text.CodeUnits
 
 /**
- * An error or warning found inside a single token.
+ * A lexical error or warning within a single token.
  *
- * @param code The identifier and severity of the diagnostic issue.
- * @param startOffset The position of the issue, counted from the start of the token.
- * @param width The physical length of the problem sequence in the text.
+ * Offsets are token-local, measured from the start of this token rather than the start of the
+ * source text.
+ *
+ * @param code The diagnostic code and severity.
+ * @param startOffset Start offset of the issue relative to the beginning of this token.
+ * @param width Length of the affected span (`0` for a point diagnostic).
  */
 @JvmRecord
 data class TokenDiagnostic(

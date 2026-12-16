@@ -1,7 +1,7 @@
 package com.zigocracy.sdk.zig.scanner.impl
 
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
-import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.Scanner
 import com.zigocracy.sdk.zig.scanner.util.EscapeSequence
@@ -17,7 +17,7 @@ internal object StringScanner : Scanner {
 		val firstChar = reader.peekChar()!!
 		if (firstChar != '"') return ScanResult.NoMatch
 
-		val localDiagnostics = mutableListOf<ScanDiagnostics>()
+		val localDiagnostics = mutableListOf<TokenDiagnostic>()
 		val totalWidth = scanStringBody(reader, base = 0, localDiagnostics)
 
 		return ScanResult.Matched(
@@ -42,7 +42,7 @@ internal object StringScanner : Scanner {
 	fun scanStringBody(
 		reader: TextReader,
 		base: CodeUnits,
-		diagnostics: MutableList<ScanDiagnostics>
+		diagnostics: MutableList<TokenDiagnostic>
 	): CodeUnits {
 		var width = 1
 		val context = RecoveryContext.StringLiteral
@@ -56,9 +56,9 @@ internal object StringScanner : Scanner {
 				// - `"abc`     -> Hits EOF boundary; creates a trailing Point-Diagnostic at the end of the text.
 				c == null || c.isZigVerticalWhitespace() -> {
 					diagnostics.add(
-						ScanDiagnostics(
+						TokenDiagnostic(
 							code = DiagnosticCode.StringError.UnterminatedString,
-							offset = base + width,
+							startOffset = base + width,
 							width = 0
 						)
 					)
@@ -88,9 +88,9 @@ internal object StringScanner : Scanner {
 						width++
 					} else {
 						diagnostics.add(
-							ScanDiagnostics(
+							TokenDiagnostic(
 								code = DiagnosticCode.StringError.UnterminatedString,
-								offset = base + width,
+								startOffset = base + width,
 								width = 0
 							)
 						)

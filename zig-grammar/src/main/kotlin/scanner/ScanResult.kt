@@ -1,5 +1,6 @@
 package com.zigocracy.sdk.zig.scanner
 
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.CodeUnits
 
@@ -23,6 +24,6 @@ internal sealed interface ScanResult {
 	data class Matched(
 		val kind: TokenKind,
 		val width: CodeUnits,
-		val diagnostics: List<ScanDiagnostics>
+		val diagnostics: List<TokenDiagnostic>
 	) : ScanResult
 }

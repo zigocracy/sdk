@@ -97,7 +97,7 @@ class StringScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.StringError.UnterminatedString, error.code)
-			assertEquals(prefix.length, error.offset)
+			assertEquals(prefix.length, error.startOffset)
 			assertEquals(0, error.width)
 		}
 
@@ -112,7 +112,7 @@ class StringScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.StringError.UnterminatedString, error.code)
-			assertEquals(prefix.length, error.offset)
+			assertEquals(prefix.length, error.startOffset)
 			assertEquals(0, error.width)
 		}
 
@@ -141,7 +141,7 @@ class StringScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.StringError.UnknownEscapeSequence, error.code)
-			assertEquals(text.indexOf('\\'), error.offset)
+			assertEquals(text.indexOf('\\'), error.startOffset)
 			assertEquals(2, error.width)
 		}
 
@@ -159,12 +159,12 @@ class StringScannerTest {
 
 			val firstError = diagnostics[0]
 			assertEquals(DiagnosticCode.StringError.UnknownEscapeSequence, firstError.code)
-			assertEquals(text.indexOf("\\g"), firstError.offset)
+			assertEquals(text.indexOf("\\g"), firstError.startOffset)
 			assertEquals(2, firstError.width)
 
 			val secondError = diagnostics[1]
 			assertEquals(DiagnosticCode.StringError.UnknownEscapeSequence, secondError.code)
-			assertEquals(text.indexOf("\\z"), secondError.offset)
+			assertEquals(text.indexOf("\\z"), secondError.startOffset)
 			assertEquals(2, secondError.width)
 		}
 
@@ -179,7 +179,7 @@ class StringScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.StringError.MalformedHexEscape, error.code)
-			assertEquals(text.indexOf('\\'), error.offset)
+			assertEquals(text.indexOf('\\'), error.startOffset)
 			assertEquals(3, error.width)
 		}
 
@@ -194,7 +194,7 @@ class StringScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.StringError.MalformedUnicodeEscape, error.code)
-			assertEquals(text.indexOf('\\'), error.offset)
+			assertEquals(text.indexOf('\\'), error.startOffset)
 			assertEquals(12, error.width)
 		}
 	}

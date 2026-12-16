@@ -98,7 +98,7 @@ class CommentScannerTest {
 
 			val error = diagnostics[0]
 			assertEquals(DiagnosticCode.CommentError.AmbiguousCommentStyle, error.code)
-			assertEquals(0, error.offset)
+			assertEquals(0, error.startOffset)
 			assertEquals(4, error.width) // Underlines exactly the "////" prefix
 		}
 	}

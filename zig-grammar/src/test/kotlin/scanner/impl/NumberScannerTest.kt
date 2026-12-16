@@ -97,7 +97,7 @@ class NumberScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.NumberError.MissingDigitAfterBase, error.code)
-			assertEquals(0, error.offset)
+			assertEquals(0, error.startOffset)
 			assertEquals(2, error.width)
 		}
 
@@ -111,7 +111,7 @@ class NumberScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.NumberError.LeadingZero, error.code)
-			assertEquals(0, error.offset)
+			assertEquals(0, error.startOffset)
 			assertEquals(2, error.width)
 		}
 
@@ -126,7 +126,7 @@ class NumberScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.NumberError.InvalidDigit, error.code)
-			assertEquals(text.length - 1, error.offset)
+			assertEquals(text.length - 1, error.startOffset)
 			assertEquals(1, error.width)
 		}
 
@@ -141,7 +141,7 @@ class NumberScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.NumberError.MalformedUnderscore, error.code)
-			assertEquals(text.indexOf('_'), error.offset)
+			assertEquals(text.indexOf('_'), error.startOffset)
 			assertEquals(1, error.width)
 		}
 
@@ -155,7 +155,7 @@ class NumberScannerTest {
 
 			val error = result.diagnostics[0]
 			assertEquals(DiagnosticCode.NumberError.MissingExponentDigits, error.code)
-			assertEquals(text.length - 1, error.offset)
+			assertEquals(text.length - 1, error.startOffset)
 			assertEquals(1, error.width)
 		}
 	}

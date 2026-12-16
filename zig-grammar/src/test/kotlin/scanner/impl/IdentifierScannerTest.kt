@@ -119,7 +119,7 @@ class IdentifierScannerTest {
 
 			val error = diagnostics[0]
 			assertEquals(DiagnosticCode.StringError.UnterminatedString, error.code)
-			assertEquals(prefix.length, error.offset)
+			assertEquals(prefix.length, error.startOffset)
 			assertEquals(0, error.width)
 		}
 

@@ -1,6 +1,5 @@
 package com.zigocracy.sdk.zig.lexer
 
-import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.impl.*
 import com.zigocracy.sdk.zig.syntax.TokenEvent
@@ -26,20 +25,12 @@ object Tokenizer {
 			val result = scanner.scan(reader)
 			if (result is ScanResult.Matched) {
 				val event = TokenEvent(result.kind, result.width)
-				val diagnostics = result.diagnostics.map { it.toTokenDiagnostic() }
-
-				return TokenResult(event, diagnostics)
+				return TokenResult(event, result.diagnostics)
 			}
 		}
 
 		return TokenResult(UNRECOGNIZED_EVENT, emptyList())
 	}
-
-	private fun ScanDiagnostics.toTokenDiagnostic() = TokenDiagnostic(
-		this.code,
-		this.offset,
-		this.width,
-	)
 
 	private val UNRECOGNIZED_EVENT = TokenEvent(TokenKind.UnrecognizedToken, width = 1)
 
