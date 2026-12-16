@@ -48,10 +48,16 @@ internal class LspDiagnosticCollector(
 			source = "zigocracy"
 		}
 
-		presentation.note?.let { noteText ->
-			diagnostic.relatedInformation = listOf(
-				DiagnosticRelatedInformation(Location(uri, tokenRange), noteText)
-			)
+		val related = buildList {
+			presentation.note?.let { noteText ->
+				add(DiagnosticRelatedInformation(Location(uri, tokenRange), "Note: $noteText"))
+			}
+			presentation.help?.let { helpText ->
+				add(DiagnosticRelatedInformation(Location(uri, tokenRange), "Help: $helpText"))
+			}
+		}
+		if (related.isNotEmpty()) {
+			diagnostic.relatedInformation = related
 		}
 
 		return diagnostic
@@ -65,10 +71,14 @@ internal class LspDiagnosticCollector(
 		val formattedMessage = buildString {
 			append(presentation.message)
 			presentation.note?.let { noteText ->
-				append(".")
 				appendLine()
 				append("Note: ")
 				append(noteText)
+			}
+			presentation.help?.let { helpText ->
+				appendLine()
+				append("Help: ")
+				append(helpText)
 			}
 		}
 

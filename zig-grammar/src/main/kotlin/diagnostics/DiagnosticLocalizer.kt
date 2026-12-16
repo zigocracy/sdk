@@ -1,9 +1,18 @@
 package com.zigocracy.sdk.zig.diagnostics
 
+/**
+ * Human-readable text for a single [DiagnosticCode].
+ *
+ * Fields follow a three-part structure:
+ * - [message]: a concise summary of what went wrong.
+ * - [note]: an optional calm explanation of *why* (the relevant language rule or context).
+ * - [help]: an optional actionable suggestion on *how* to fix the issue, usually with an example.
+ */
 @JvmRecord
 data class DiagnosticPresentation(
 	val message: String,
-	val note: String? = null
+	val note: String? = null,
+	val help: String? = null,
 )
 
 interface DiagnosticLocalizer {
