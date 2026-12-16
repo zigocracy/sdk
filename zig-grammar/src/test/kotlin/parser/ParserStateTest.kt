@@ -1,0 +1,305 @@
+package com.zigocracy.sdk.zig.parser
+
+import com.zigocracy.sdk.zig.shared.DiagnosticCode
+import com.zigocracy.sdk.zig.syntax.NodeEvent
+import com.zigocracy.sdk.zig.syntax.NodeKind
+import com.zigocracy.sdk.zig.syntax.TokenEvent
+import com.zigocracy.sdk.zig.syntax.TokenKind
+import com.zigocracy.sdk.zig.text.impl.StringTextStream
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+
+class ParserStateTest {
+
+	private fun stateOf(source: String): ParserState = ParserState(StringTextStream(source))
+
+	@Nested
+	inner class LookaheadAndTrivia {
+
+		@Test
+		fun `skips layout trivia while peeking ahead across multiple tokens`() {
+			val state = stateOf("// header\n  const   x = 1;")
+
+			assertFalse(state.atEnd())
+			assertEquals(TokenKind.ConstKeyword, state.current())
+			assertEquals(TokenKind.ConstKeyword, state.peek(0))
+			assertEquals(TokenKind.Identifier, state.peek(1))
+			assertEquals(TokenKind.Assign, state.peek(2))
+			assertEquals(TokenKind.IntegerLiteral, state.peek(3))
+			assertEquals(TokenKind.Semicolon, state.peek(4))
+			assertNull(state.peek(5))
+
+			// Read-only lookahead must not advance the current position
+			assertEquals(TokenKind.ConstKeyword, state.current())
+		}
+
+		@Test
+		fun `keeps doc comments and top-level doc comments visible to grammar rules`() {
+			val state = stateOf("//! module docs\n// regular comment\n/// item docs\nconst x;")
+
+			assertEquals(TokenKind.TopLevelDocComment, state.current())
+			assertEquals(TokenKind.DocComment, state.peek(1))
+			assertEquals(TokenKind.ConstKeyword, state.peek(2))
+			assertEquals(TokenKind.Identifier, state.peek(3))
+		}
+
+		@Test
+		fun `handles long runs of layout trivia without lookahead limit`() {
+			val manyTriviaLines = buildString {
+				repeat(20) { i -> append("  // comment $i\n") }
+				append("const")
+			}
+			val state = stateOf(manyTriviaLines)
+
+			assertEquals(TokenKind.ConstKeyword, state.current())
+			assertNull(state.peek(1))
+		}
+
+		@Test
+		fun `rejects negative lookahead distance`() {
+			val state = stateOf("const x = 1;")
+
+			assertThrows(IllegalArgumentException::class.java) {
+				state.peek(-1)
+			}
+		}
+	}
+
+	@Nested
+	inner class RootEntryPoints {
+
+		@Test
+		fun `captures leading and trailing layout trivia inside the root node`() {
+			val source = "  // before\nconst x;\n// after  "
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+			while (!state.atEnd()) {
+				state.bump()
+			}
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(TokenKind.Whitespace, stream.events.first().kind)
+			assertEquals(NodeKind.File, stream.events.last().kind)
+			// Last event before the root node should be the trailing comment
+			assertEquals(TokenKind.Comment, stream.events[stream.events.lastIndex - 1].kind)
+		}
+
+		@Test
+		fun `produces a valid empty root for empty input`() {
+			val state = stateOf("")
+
+			assertTrue(state.atEnd())
+			assertNull(state.current())
+
+			val root = state.startRoot()
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(listOf(NodeEvent(NodeKind.File, slotCount = 0)), stream.events)
+			assertEquals(0, stream.computeTotalWidth())
+			assertFalse(stream.cursor().down())
+		}
+
+		@Test
+		fun `captures trivia-only input inside the root node`() {
+			val source = "  // just a comment\n  "
+			val state = stateOf(source)
+
+			assertTrue(state.atEnd())
+
+			val root = state.startRoot()
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(NodeKind.File, stream.events.last().kind)
+			assertTrue(stream.cursor().down())
+		}
+	}
+
+	@Nested
+	inner class RegularNodeBoundaries {
+
+		@Test
+		fun `leaves leading layout trivia outside a regular node on its parent`() {
+			val source = "  const x;"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+			val decl = state.start()
+			state.bump() // const
+			state.bump() // x
+			state.bump() // ;
+			state.finish(decl, NodeKind.VarDeclaration)
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+
+			val cursor = stream.cursor()
+			assertEquals(NodeKind.File, cursor.event.kind)
+
+			// First child of File is the leading whitespace, not part of VarDeclaration
+			assertTrue(cursor.down())
+			assertEquals(TokenEvent(TokenKind.Whitespace, width = 2), cursor.event)
+
+			// Second child of File is VarDeclaration starting directly with `const`
+			assertTrue(cursor.forward())
+			assertEquals(NodeKind.VarDeclaration, cursor.event.kind)
+			assertTrue(cursor.down())
+			assertEquals(TokenKind.ConstKeyword, cursor.event.kind)
+		}
+
+		@Test
+		fun `supports nested rules and abandoning an unused mark`() {
+			val source = "const x = 1;"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+			val decl = state.start()
+			state.bump() // const
+			state.bump() // x
+			state.bump() // =
+
+			// Open a speculative mark and intentionally skip finish() on it
+			@Suppress("UNUSED_VARIABLE")
+			val abandonedMark = state.start()
+			val literal = state.start()
+			state.bump() // 1
+			state.finish(literal, NodeKind.LiteralExpression)
+
+			state.bump() // ;
+			state.finish(decl, NodeKind.VarDeclaration)
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			val nodeKinds = stream.events.filterIsInstance<NodeEvent>().map { it.kind }
+			assertEquals(
+				listOf(NodeKind.LiteralExpression, NodeKind.VarDeclaration, NodeKind.File),
+				nodeKinds
+			)
+		}
+
+		@Test
+		fun `supports closing the same mark multiple times for left-recursive chains`() {
+			val source = "a.b"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+			val lhs = state.start()
+			state.bump() // a
+			state.finish(lhs, NodeKind.IdentifierExpression)
+
+			state.bump() // .
+			state.bump() // b
+			state.finish(lhs, NodeKind.PlaceholderExpression)
+
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			val cursor = stream.cursor()
+			assertTrue(cursor.down())
+			assertEquals(NodeKind.PlaceholderExpression, cursor.event.kind)
+			assertEquals(3, stream.computeWidthAt(cursor.index))
+
+			// Children of the outer left-recursive node: IdentifierExpression("a"), ".", "b"
+			assertTrue(cursor.down())
+			assertEquals(NodeKind.IdentifierExpression, cursor.event.kind)
+			assertEquals(1, stream.computeWidthAt(cursor.index))
+
+			assertTrue(cursor.forward())
+			assertEquals(TokenKind.Dot, cursor.event.kind)
+
+			assertTrue(cursor.forward())
+			assertEquals(TokenKind.Identifier, cursor.event.kind)
+			assertFalse(cursor.forward())
+		}
+
+		@Test
+		fun `handles an empty regular node without breaking cursor navigation`() {
+			val source = "const"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+			val emptyExpr = state.start()
+			state.finish(emptyExpr, NodeKind.PlaceholderExpression)
+			state.bump() // const
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			val cursor = stream.cursor()
+			assertTrue(cursor.down())
+			assertEquals(NodeEvent(NodeKind.PlaceholderExpression, slotCount = 0), cursor.event)
+			assertEquals(0, stream.computeWidthAt(cursor.index))
+			assertFalse(cursor.down())
+
+			assertTrue(cursor.forward())
+			assertEquals(TokenKind.ConstKeyword, cursor.event.kind)
+		}
+	}
+
+	@Nested
+	inner class TokenConsumption {
+
+		@Test
+		fun `eat consumes matching token and leaves stream untouched on mismatch`() {
+			val source = "  const x"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+
+			// Mismatch must not consume tokens or flush leading trivia prematurely
+			assertFalse(state.eat(TokenKind.VarKeyword))
+			assertEquals(TokenKind.ConstKeyword, state.current())
+
+			val decl = state.start()
+			assertTrue(state.eat(TokenKind.ConstKeyword))
+			assertTrue(state.eat(TokenKind.Identifier))
+			state.finish(decl, NodeKind.VarDeclaration)
+
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			val cursor = stream.cursor()
+			assertTrue(cursor.down())
+			assertEquals(TokenKind.Whitespace, cursor.event.kind)
+			assertTrue(cursor.forward())
+			assertEquals(NodeKind.VarDeclaration, cursor.event.kind)
+		}
+
+		@Test
+		fun `bump returns null at EOF without adding extra events`() {
+			val state = stateOf("x")
+
+			val root = state.startRoot()
+			assertEquals(TokenKind.Identifier, state.bump())
+			assertTrue(state.atEnd())
+			assertNull(state.bump())
+			assertNull(state.bump())
+
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(
+				listOf(
+					TokenEvent(TokenKind.Identifier, width = 1),
+					NodeEvent(NodeKind.File, slotCount = 1),
+				),
+				stream.events
+			)
+		}
+
+		@Test
+		fun `forwards lexer diagnostics to the built stream`() {
+			val state = stateOf("\"unterminated")
+
+			val root = state.startRoot()
+			assertEquals(TokenKind.StringLiteral, state.bump())
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			val allCodes = stream.diagnostics.values.flatten().map { it.code }
+			assertEquals(listOf(DiagnosticCode.StringError.UnterminatedString), allCodes)
+		}
+	}
+}

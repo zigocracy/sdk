@@ -1,37 +1,26 @@
 package com.zigocracy.sdk.zig.parser
 
-import com.zigocracy.sdk.zig.lexer.LookaheadTokenReader
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
-import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.text.TextStream
 
 object Parser {
 	/**
-	 * Public entry point that performs top-down syntax analysis and
-	 * yields a unified linear syntax event stream with collected diagnostics.
+	 * Parses source text from [stream] into a [SyntaxStream] with collected diagnostics.
 	 */
 	fun parseSyntax(stream: TextStream): SyntaxStream {
-		val tokenReader = LookaheadTokenReader(stream)
-		val builder = SyntaxStreamBuilder()
+		val state = ParserState(stream)
 
-		parseFile(tokenReader, builder)
-
-		return builder.build()
+		return parseFile(state)
 	}
 
-	private fun parseFile(
-		reader: LookaheadTokenReader,
-		builder: SyntaxStreamBuilder
-	) {
-		val rootMark = builder.recordStart()
+	private fun parseFile(state: ParserState): SyntaxStream {
+		val rootMark = state.startRoot()
 
-		while (true) {
-			val (event, diagnostics) = reader.consume() ?: break
-
-			builder.addToken(event.kind, event.width, diagnostics)
+		while (!state.atEnd()) {
+			state.bump()
 		}
 
-		builder.emitNode(rootMark, NodeKind.File)
+		return state.finishRoot(rootMark, NodeKind.File)
 	}
 }
