@@ -55,6 +55,14 @@ class SyntaxStreamBuilder {
 	}
 
 	/**
+	 * Appends a zero-width [synthetic token][TokenEvent.synthetic] for a required token missing
+	 * from the source text, leaving [currentOffset] unchanged.
+	 */
+	fun addSyntheticToken(kind: TokenKind) {
+		events.add(TokenEvent.synthetic(kind))
+	}
+
+	/**
 	 * Records a [SyntaxDiagnostic] directly in document coordinates.
 	 */
 	fun addDiagnostic(diagnostic: SyntaxDiagnostic) {

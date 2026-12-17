@@ -1,11 +1,14 @@
 package com.zigocracy.sdk.zig.parser
 
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.lexer.TokenResult
 import com.zigocracy.sdk.zig.lexer.Tokenizer
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
+import com.zigocracy.sdk.zig.text.CodeUnits
 import com.zigocracy.sdk.zig.text.TextStream
 
 /**
@@ -40,10 +43,75 @@ import com.zigocracy.sdk.zig.text.TextStream
  * Use [startRoot] and [finishRoot] to mark the root boundaries. Calling [finishRoot]
  * closes the root node over any remaining trailing trivia and returns the completed
  * [SyntaxStream].
+ *
+ * ### Error Recovery
+ * Source code in an editor is often incomplete or mid-edit — a missing semicolon, an
+ * unfinished `const x = `, or a stray token from a half-deleted line. Every grammar rule
+ * must recover locally and finish its node so callers always receive a complete
+ * [SyntaxStream].
+ *
+ * #### How Recovery Works
+ * When a rule hits something unexpected, it fixes the mistake on the spot and keeps going:
+ * - **Something is missing:** a missing required token (like `;` or `)`) is replaced with a
+ *   zero-width [synthetic token][com.zigocracy.sdk.zig.syntax.TokenEvent.synthetic], and a
+ *   missing subrule (like an expression) is recorded as an empty placeholder node.
+ * - **Something extra is in the way:** stray tokens are wrapped in [NodeKind.UnexpectedTokens]
+ *   so the parser can move past them and continue with the next valid construct.
+ *
+ * #### Recovery Barriers
+ * Suppose a file rule is parsing declarations, and one declaration is missing its `;` right
+ * before the next `pub` or `const`. Without a boundary, recovery inside the first
+ * declaration could consume `pub` as a stray token and break the declaration that follows.
+ *
+ * Call [withBarrier] to protect tokens that belong to an enclosing rule:
+ * ```kotlin
+ * state.withBarrier(DECLARATION_START) {
+ *     parseDeclaration(state)
+ * }
+ * ```
+ * Inside the block, recovery operations (such as [expect]) never consume a protected token —
+ * they leave it untouched for the outer rule.
+ *
+ * If an inner rule calls [withBarrier] again (for example, adding `)` around a grouped
+ * expression), both sets stay protected until the inner block returns, when `)` is removed
+ * and the outer barriers remain active.
+ *
+ * #### Cascading Diagnostics
+ * A single unfinished edit — like typing `const x = ` — would normally make a rule report
+ * two errors at the same spot: one for the missing expression, and a second for the missing
+ * `;`.
+ *
+ * `ParserState` prevents this automatically. After any parser error is recorded, further
+ * parser diagnostics are ignored until a valid token is consumed from the input.
+ *
+ * Even while diagnostics are ignored, recovery methods still record synthetic tokens and
+ * placeholder nodes as usual. Because of that, you can write a rule straight through without
+ * tracking error flags or bailing out early:
+ * ```kotlin
+ * // On unfinished `const x = `, parseExpr() reports the missing expression,
+ * // and expect(Semicolon) quietly inserts a synthetic `;` with no second error.
+ * val mark = state.start()
+ * state.expect(TokenKind.ConstKeyword)
+ * state.expect(TokenKind.Identifier)
+ * state.expect(TokenKind.Assign)
+ * parseExpr(state)
+ * state.expect(TokenKind.Semicolon)
+ * state.finish(mark, NodeKind.VarDeclaration)
+ * ```
+ *
+ * #### Choosing the Right Operation
+ * - **A required token:** call [expect].
+ * - **A missing child construct** (such as an expression or statement): call [emitPlaceholder]
+ *   to record an empty placeholder node and report the error.
+ * - **A custom syntax check:** call [reportError] directly when the tokens themselves are
+ *   already handled (for example, reporting `&&` where Zig uses `and`).
  */
 internal class ParserState(private val stream: TextStream) {
 	private val builder = SyntaxStreamBuilder()
 	private val buffer = ArrayDeque<TokenResult>()
+	private var lastTokenEndOffset: CodeUnits = 0
+	private var recovering: Boolean = false
+	internal var activeBarriers: TokenSet = TokenSet.EMPTY
 
 	// region Nodes
 
@@ -133,6 +201,8 @@ internal class ParserState(private val stream: TextStream) {
 		skipLayoutTrivia()
 		val next = nextRaw() ?: return null
 		builder.addToken(next.event.kind, next.event.width, next.diagnostics)
+		lastTokenEndOffset = builder.currentOffset
+		recovering = false
 		return next.event.kind
 	}
 
@@ -146,6 +216,85 @@ internal class ParserState(private val stream: TextStream) {
 		if (current() != kind) return false
 		bump()
 		return true
+	}
+
+	// endregion
+
+	// region Recovery
+
+	/**
+	 * Runs [block] with [tokens] added to the active recovery barriers, restoring the previous
+	 * barriers when [block] finishes.
+	 */
+	inline fun <T> withBarrier(tokens: TokenSet, block: () -> T): T {
+		val previous = activeBarriers
+		activeBarriers = previous + tokens
+		return try {
+			block()
+		} finally {
+			activeBarriers = previous
+		}
+	}
+
+	/**
+	 * Consumes a required [kind] token, recovering locally if the next token does not match:
+	 * - If the current token matches [kind], consumes it normally.
+	 * - If [kind] immediately follows a single token outside the active barriers, wraps that
+	 *   stray token in [NodeKind.UnexpectedTokens], reports [DiagnosticCode.ParserError.UnexpectedToken],
+	 *   and consumes [kind].
+	 * - Otherwise, inserts a synthetic [kind] token, reports [DiagnosticCode.ParserError.ExpectedToken],
+	 *   and leaves the current token untouched.
+	 */
+	fun expect(kind: TokenKind) {
+		if (current() == kind) {
+			bump()
+			return
+		}
+
+		val offending = current()
+		if (offending != null && peek(1) == kind && offending !in activeBarriers) {
+			val mark = start()
+			val errorStart = builder.currentOffset
+			val skipped = nextRaw()!!
+			builder.addToken(skipped.event.kind, skipped.event.width, skipped.diagnostics)
+			finish(mark, NodeKind.UnexpectedTokens)
+			reportError(
+				code = DiagnosticCode.ParserError.UnexpectedToken(offending),
+				startOffset = errorStart,
+				width = skipped.event.width,
+			)
+			bump()
+			return
+		}
+
+		builder.addSyntheticToken(kind)
+		reportError(DiagnosticCode.ParserError.ExpectedToken(kind))
+	}
+
+	/**
+	 * Records a parser diagnostic at `[startOffset, startOffset + width)`.
+	 *
+	 * By default, it points right after the last consumed token. If cascade suppression is
+	 * active, the diagnostic is ignored.
+	 */
+	fun reportError(
+		code: DiagnosticCode.ParserError,
+		startOffset: CodeUnits = lastTokenEndOffset,
+		width: CodeUnits = 0,
+	) {
+		if (recovering) return
+		builder.addDiagnostic(SyntaxDiagnostic(code, startOffset, width))
+		recovering = true
+	}
+
+	/**
+	 * Records an empty placeholder node of [kind] and reports [error] without consuming any
+	 * tokens.
+	 */
+	fun emitPlaceholder(kind: NodeKind, error: DiagnosticCode.ParserError) {
+		val mark = builder.recordStart()
+		builder.emitNode(mark, kind)
+		reportError(error)
 	}
 
 	// endregion

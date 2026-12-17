@@ -195,6 +195,11 @@ enum class NodeKind : SyntaxKind {
 	// endregion
 
 	// region Statements
-	PlaceholderStatement;
+	PlaceholderStatement,
+	// endregion
+
+	// region Recovery
+	/** Source tokens that could not be parsed as part of the surrounding construct. */
+	UnexpectedTokens;
 	// endregion
 }

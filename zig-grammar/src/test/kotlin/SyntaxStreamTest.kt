@@ -5,11 +5,14 @@ import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
+import com.zigocracy.sdk.zig.syntax.TokenEvent
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertInstanceOf
 
 class SyntaxStreamTest {
 	@Nested
@@ -100,6 +103,27 @@ class SyntaxStreamTest {
 			val stream = builder.build()
 
 			assertEquals(0, stream.computeWidthAt(0)) { "Nodes with no children must evaluate to 0 width." }
+		}
+
+		@Test
+		fun `addSyntheticToken appends a zero-width synthetic token without advancing currentOffset`() {
+			val builder = SyntaxStreamBuilder()
+			val rootMark = builder.recordStart()
+
+			builder.addToken(TokenKind.Identifier, width = 3)
+			assertEquals(3, builder.currentOffset)
+
+			builder.addSyntheticToken(TokenKind.Semicolon)
+			assertEquals(3, builder.currentOffset)
+
+			builder.emitNode(rootMark, NodeKind.File)
+
+			val stream = builder.build()
+			val synthetic = assertInstanceOf<TokenEvent>(stream.events[1])
+			assertTrue(synthetic.isSynthetic)
+			assertEquals(TokenKind.Semicolon, synthetic.kind)
+			assertEquals(0, synthetic.width)
+			assertEquals(3, stream.computeTotalWidth())
 		}
 	}
 

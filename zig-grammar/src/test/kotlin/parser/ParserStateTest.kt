@@ -9,6 +9,7 @@ import com.zigocracy.sdk.zig.text.impl.StringTextStream
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertInstanceOf
 
 class ParserStateTest {
 
@@ -300,6 +301,173 @@ class ParserStateTest {
 			assertEquals(DiagnosticCode.StringError.UnterminatedString, diagnostic.code)
 			assertEquals(source.length, diagnostic.startOffset)
 			assertEquals(0, diagnostic.width)
+		}
+	}
+
+	@Nested
+	inner class ErrorRecovery {
+
+		@Test
+		fun `expect inserts a synthetic token at the end of the previous token without consuming the next construct`() {
+			val source = "const x = 1\nconst y = 2;"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+			val firstDecl = state.start()
+			state.bump() // const
+			state.bump() // x
+			state.bump() // =
+			state.bump() // 1
+			state.expect(TokenKind.Semicolon)
+			state.finish(firstDecl, NodeKind.VarDeclaration)
+
+			// The next declaration's keyword must remain untouched for the caller
+			assertEquals(TokenKind.ConstKeyword, state.current())
+
+			val secondDecl = state.start()
+			while (!state.atEnd()) state.bump()
+			state.finish(secondDecl, NodeKind.VarDeclaration)
+
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(1, stream.diagnostics.size)
+			val diagnostic = stream.diagnostics.single()
+			assertEquals(DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon), diagnostic.code)
+			assertEquals("const x = 1".length, diagnostic.startOffset)
+			assertEquals(0, diagnostic.width)
+
+			// Synthetic semicolon is inside the first declaration, before the newline
+			val cursor = stream.cursor()
+			assertTrue(cursor.down())
+			assertEquals(NodeKind.VarDeclaration, cursor.event.kind)
+
+			assertTrue(cursor.down())
+			while (cursor.forward()) {
+				// walk to the last child of the first declaration
+			}
+			val syntheticSemi = assertInstanceOf<TokenEvent>(cursor.event)
+			assertTrue(syntheticSemi.isSynthetic)
+			assertEquals(TokenKind.Semicolon, syntheticSemi.kind)
+
+			assertTrue(cursor.up())
+			assertTrue(cursor.forward())
+			assertEquals(TokenKind.Newline, cursor.event.kind)
+		}
+
+		@Test
+		fun `expect wraps a single unexpected non-barrier token and consumes the expected token`() {
+			val source = "const x = = 5;"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+			val decl = state.start()
+			state.bump() // const
+			state.bump() // x
+			state.expect(TokenKind.Assign) // matches first '='
+			state.expect(TokenKind.IntegerLiteral) // skips second '=' into UnexpectedTokens, consumes '5'
+			state.expect(TokenKind.Semicolon)
+			state.finish(decl, NodeKind.VarDeclaration)
+
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(1, stream.diagnostics.size)
+			val diagnostic = stream.diagnostics.single()
+			assertEquals(DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Assign), diagnostic.code)
+			assertEquals(source.lastIndexOf('='), diagnostic.startOffset)
+			assertEquals(1, diagnostic.width)
+
+			assertTrue(stream.events.any { it is NodeEvent && it.kind == NodeKind.UnexpectedTokens })
+		}
+
+		@Test
+		fun `expect does not skip a token protected by an active barrier`() {
+			val source = "const x\nconst ;"
+			val state = stateOf(source)
+			val barrier = TokenSet.of(TokenKind.ConstKeyword)
+
+			val root = state.startRoot()
+			state.withBarrier(barrier) {
+				val decl = state.start()
+				state.bump() // const
+				state.bump() // x
+				// peek(1) is ';', but current 'const' is protected by the barrier
+				state.expect(TokenKind.Semicolon)
+				state.finish(decl, NodeKind.VarDeclaration)
+			}
+
+			assertEquals(TokenKind.ConstKeyword, state.current())
+			while (!state.atEnd()) state.bump()
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(1, stream.diagnostics.size)
+			assertEquals(
+				DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon),
+				stream.diagnostics.single().code
+			)
+			assertFalse(stream.events.any { it is NodeEvent && it.kind == NodeKind.UnexpectedTokens })
+		}
+
+		@Test
+		fun `suppresses cascading diagnostics until a valid token is consumed`() {
+			val source = "const x = \nconst y = 2"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+
+			val firstDecl = state.start()
+			state.bump() // const
+			state.bump() // x
+			state.bump() // =
+			state.emitPlaceholder(NodeKind.PlaceholderExpression, DiagnosticCode.ParserError.ExpectedExpression)
+			state.expect(TokenKind.Semicolon) // cascading diagnostic suppressed, synthetic ';' still emitted
+			state.finish(firstDecl, NodeKind.VarDeclaration)
+
+			val secondDecl = state.start()
+			state.bump() // const -> clears recovery suppression
+			state.bump() // y
+			state.bump() // =
+			state.bump() // 2
+			state.expect(TokenKind.Semicolon) // new independent error is reported
+			state.finish(secondDecl, NodeKind.VarDeclaration)
+
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(2, stream.diagnostics.size)
+			assertEquals(DiagnosticCode.ParserError.ExpectedExpression, stream.diagnostics[0].code)
+			assertEquals("const x =".length, stream.diagnostics[0].startOffset)
+			assertEquals(DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon), stream.diagnostics[1].code)
+			assertEquals(source.length, stream.diagnostics[1].startOffset)
+		}
+
+		@Test
+		fun `withBarrier restores outer barriers even on early return`() {
+			val state = stateOf("const ;")
+			val outerBarrier = TokenSet.of(TokenKind.VarKeyword)
+			val innerBarrier = TokenSet.of(TokenKind.ConstKeyword)
+
+			fun enterAndReturnEarly() {
+				state.withBarrier(outerBarrier) {
+					state.withBarrier(innerBarrier) {
+						return
+					}
+				}
+			}
+
+			enterAndReturnEarly()
+
+			// After returning, ConstKeyword is no longer protected, so single-token deletion applies
+			val root = state.startRoot()
+			state.expect(TokenKind.Semicolon)
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(1, stream.diagnostics.size)
+			assertEquals(
+				DiagnosticCode.ParserError.UnexpectedToken(TokenKind.ConstKeyword),
+				stream.diagnostics.single().code
+			)
 		}
 	}
 }
