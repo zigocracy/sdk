@@ -486,6 +486,193 @@ class ExpressionParserTest {
 	}
 
 	@Nested
+	inner class PointerAndArrayTypes {
+
+		@Test
+		fun `parses single and double pointers with all pointer modifiers and bit alignment`() {
+			val single = assertExprTree(
+				source = "*align(4:0:1) allowzero volatile const addrspace(.generic) u8",
+				expectedTree = """
+					PointerType
+					  Asterisk "*"
+					  Alignment
+					    AlignKeyword "align"
+					    LeftParen "("
+					    LiteralExpression
+					      IntegerLiteral "4"
+					    Colon ":"
+					    LiteralExpression
+					      IntegerLiteral "0"
+					    Colon ":"
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    RightParen ")"
+					  AllowzeroKeyword "allowzero"
+					  VolatileKeyword "volatile"
+					  ConstKeyword "const"
+					  AddrSpace
+					    AddrspaceKeyword "addrspace"
+					    LeftParen "("
+					    DotIdentifierExpression
+					      Dot "."
+					      Identifier "generic"
+					    RightParen ")"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(single)
+
+			val doublePtr = assertExprTree(
+				source = "**const u8",
+				expectedTree = """
+					PointerType
+					  Repeat "**"
+					  ConstKeyword "const"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(doublePtr)
+		}
+
+		@Test
+		fun `parses many-item pointers and sentinel pointers`() {
+			val many = assertExprTree(
+				source = "[*]u8",
+				expectedTree = """
+					PointerType
+					  LeftBracket "["
+					  Asterisk "*"
+					  RightBracket "]"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(many)
+
+			val manySentinel = assertExprTree(
+				source = "[*:0]const u8",
+				expectedTree = """
+					PointerType
+					  LeftBracket "["
+					  Asterisk "*"
+					  Colon ":"
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  RightBracket "]"
+					  ConstKeyword "const"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(manySentinel)
+		}
+
+		@Test
+		fun `parses slices with optional sentinel and modifiers`() {
+			val slice = assertExprTree(
+				source = "[:0]align(8) const u8",
+				expectedTree = """
+					PointerType
+					  LeftBracket "["
+					  Colon ":"
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  RightBracket "]"
+					  Alignment
+					    AlignKeyword "align"
+					    LeftParen "("
+					    LiteralExpression
+					      IntegerLiteral "8"
+					    RightParen ")"
+					  ConstKeyword "const"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(slice)
+		}
+
+		@Test
+		fun `parses fixed, sentinel, and inferred-length array types`() {
+			val fixedSentinel = assertExprTree(
+				source = "[4:0]u8",
+				expectedTree = """
+					ArrayType
+					  LeftBracket "["
+					  LiteralExpression
+					    IntegerLiteral "4"
+					  Colon ":"
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  RightBracket "]"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(fixedSentinel)
+
+			val inferred = assertExprTree(
+				source = "[_]u8",
+				expectedTree = """
+					ArrayType
+					  LeftBracket "["
+					  IdentifierExpression
+					    BlankIdentifier "_"
+					  RightBracket "]"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(inferred)
+		}
+
+		@Test
+		fun `composes pointers, slices, optionals, and builtin calls in var declarations`() {
+			val stream = assertTree(
+				source = "const s: ?[]const u8 = @as([*:0]const u8, ptr);",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "s"
+					    Colon ":"
+					    OptionalType
+					      QuestionMark "?"
+					      PointerType
+					        LeftBracket "["
+					        RightBracket "]"
+					        ConstKeyword "const"
+					        IdentifierExpression
+					          Identifier "u8"
+					    Assign "="
+					    BuiltinCallExpression
+					      BuiltinIdentifier "@as"
+					      ArgumentList
+					        LeftParen "("
+					        PointerType
+					          LeftBracket "["
+					          Asterisk "*"
+					          Colon ":"
+					          LiteralExpression
+					            IntegerLiteral "0"
+					          RightBracket "]"
+					          ConstKeyword "const"
+					          IdentifierExpression
+					            Identifier "u8"
+					        Comma ","
+					        IdentifierExpression
+					          Identifier "ptr"
+					        RightParen ")"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+	}
+
+	@Nested
 	inner class UnaryExpressions {
 
 		@Test
@@ -1289,6 +1476,37 @@ class ExpressionParserTest {
 				stream = missingAnyframe,
 				code = DiagnosticCode.ParserError.ExpectedExpression,
 				startOffset = "const x: anyframe->".length,
+			)
+		}
+
+		@Test
+		fun `recovers cleanly on missing align parens`() {
+			val missingAlignParens = assertTree(
+				source = "const p: *align u8 = x;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "p"
+					    Colon ":"
+					    PointerType
+					      Asterisk "*"
+					      Alignment
+					        AlignKeyword "align"
+					        LeftParen [synthetic]
+					        RightParen [synthetic]
+					      IdentifierExpression
+					        Identifier "u8"
+					    Assign "="
+					    IdentifierExpression
+					      Identifier "x"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingAlignParens,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+				startOffset = "const p: *align".length,
 			)
 		}
 	}

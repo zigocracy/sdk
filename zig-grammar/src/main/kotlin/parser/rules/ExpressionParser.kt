@@ -13,6 +13,8 @@ private val BITWISE_OR = TokenSet.of(TokenKind.BitwiseOr)
 private val COMMA = TokenSet.of(TokenKind.Comma)
 private val SLICE_START_BARRIER = TokenSet.of(TokenKind.Range, TokenKind.RightBracket)
 private val SLICE_END_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightBracket)
+private val ARRAY_LEN_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightBracket)
+private val ALIGN_EXPR_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightParen)
 
 /**
  * Parses an expression, recording a [NodeKind.PlaceholderExpression] if no expression can start
@@ -125,8 +127,112 @@ internal fun ParserState.parseTypeExpression() {
 			parseTypeExpression()
 		}
 
+		current() == TokenKind.Asterisk || current() == TokenKind.Repeat -> node(NodeKind.PointerType) {
+			bump() // '*' or '**'
+			parsePointerModifiers()
+			parseTypeExpression()
+		}
+
+		current() == TokenKind.LeftBracket -> parseBracketType()
+
 		else -> parseErrorUnionExpression()
 	}
+}
+
+private fun ParserState.parseBracketType() {
+	val mark = start()
+	bump() // '['
+
+	val isPointer = when (current()) {
+		TokenKind.RightBracket -> true
+		TokenKind.Colon -> {
+			bump() // ':'
+			withBarrier(RIGHT_BRACKET) {
+				parseExpression()
+			}
+			true
+		}
+
+		TokenKind.Asterisk -> {
+			bump() // '*'
+			if (eat(TokenKind.Colon)) {
+				withBarrier(RIGHT_BRACKET) {
+					parseExpression()
+				}
+			}
+			true
+		}
+
+		else -> {
+			withBarrier(ARRAY_LEN_BARRIER) {
+				parseExpression()
+			}
+			if (eat(TokenKind.Colon)) {
+				withBarrier(RIGHT_BRACKET) {
+					parseExpression()
+				}
+			}
+			false
+		}
+	}
+
+	expect(TokenKind.RightBracket)
+	if (isPointer) {
+		parsePointerModifiers()
+	}
+	parseTypeExpression()
+	finish(mark, if (isPointer) NodeKind.PointerType else NodeKind.ArrayType)
+}
+
+private fun ParserState.parsePointerModifiers() {
+	while (true) {
+		when (current()) {
+			TokenKind.AllowzeroKeyword,
+			TokenKind.ConstKeyword,
+			TokenKind.VolatileKeyword -> bump()
+
+			TokenKind.AlignKeyword -> parseAlignment()
+			TokenKind.AddrspaceKeyword -> parseAddrSpace()
+			else -> break
+		}
+	}
+}
+
+private fun ParserState.parseAlignment() = node(NodeKind.Alignment) {
+	bump() // 'align'
+	if (!eat(TokenKind.LeftParen)) {
+		expect(TokenKind.LeftParen)
+		expect(TokenKind.RightParen)
+		return@node
+	}
+
+	withBarrier(ALIGN_EXPR_BARRIER) {
+		parseExpression()
+	}
+	if (eat(TokenKind.Colon)) {
+		withBarrier(ALIGN_EXPR_BARRIER) {
+			parseExpression()
+		}
+		expect(TokenKind.Colon)
+		withBarrier(RIGHT_PAREN) {
+			parseExpression()
+		}
+	}
+	expect(TokenKind.RightParen)
+}
+
+private fun ParserState.parseAddrSpace() = node(NodeKind.AddrSpace) {
+	bump() // 'addrspace'
+	if (!eat(TokenKind.LeftParen)) {
+		expect(TokenKind.LeftParen)
+		expect(TokenKind.RightParen)
+		return@node
+	}
+
+	withBarrier(RIGHT_PAREN) {
+		parseExpression()
+	}
+	expect(TokenKind.RightParen)
 }
 
 private fun ParserState.parseErrorUnionExpression() {

@@ -42,4 +42,7 @@ internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.BuiltinIdentifier,
 	TokenKind.QuestionMark,
 	TokenKind.AnyframeKeyword,
+	TokenKind.Asterisk,
+	TokenKind.Repeat,
+	TokenKind.LeftBracket,
 ) + PREFIX_EXPR_OPS

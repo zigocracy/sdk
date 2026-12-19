@@ -210,12 +210,16 @@ enum class NodeKind : SyntaxKind {
 
 	// region Types
 	OptionalType,
+	PointerType,
+	ArrayType,
 	AnyframeType,
 	// endregion
 
 	// region Clauses
 	Payload,
 	ArgumentList,
+	Alignment,
+	AddrSpace,
 	// endregion
 
 	// region Statements
