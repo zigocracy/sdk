@@ -723,6 +723,265 @@ class ExpressionParserTest {
 	}
 
 	@Nested
+	inner class InitializerExpressions {
+
+		@Test
+		fun `parses empty, positional, and named anonymous initializers`() {
+			val empty = assertExprTree(
+				source = ".{}",
+				expectedTree = """
+					InitializerExpression
+					  Dot "."
+					  LeftBrace "{"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(empty)
+
+			val positional = assertExprTree(
+				source = ".{ .ok, .{ 1, 2 }, }",
+				expectedTree = """
+					InitializerExpression
+					  Dot "."
+					  LeftBrace "{"
+					  DotIdentifierExpression
+					    Dot "."
+					    Identifier "ok"
+					  Comma ","
+					  InitializerExpression
+					    Dot "."
+					    LeftBrace "{"
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Comma ","
+					    LiteralExpression
+					      IntegerLiteral "2"
+					    RightBrace "}"
+					  Comma ","
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(positional)
+
+			val named = assertExprTree(
+				source = ".{ .x = 1, .y = 2 }",
+				expectedTree = """
+					InitializerExpression
+					  Dot "."
+					  LeftBrace "{"
+					  FieldInitializer
+					    Dot "."
+					    Identifier "x"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					  Comma ","
+					  FieldInitializer
+					    Dot "."
+					    Identifier "y"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "2"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(named)
+		}
+
+		@Test
+		fun `parses typed struct, array, and postfix-accessed initializers`() {
+			val structInit = assertExprTree(
+				source = "Point{ .x = 1, .y = 2 }",
+				expectedTree = """
+					InitializerExpression
+					  IdentifierExpression
+					    Identifier "Point"
+					  LeftBrace "{"
+					  FieldInitializer
+					    Dot "."
+					    Identifier "x"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					  Comma ","
+					  FieldInitializer
+					    Dot "."
+					    Identifier "y"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "2"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(structInit)
+
+			val arrayInit = assertExprTree(
+				source = "[_]u8{ 1, 2, 3 }",
+				expectedTree = """
+					InitializerExpression
+					  ArrayType
+					    LeftBracket "["
+					    IdentifierExpression
+					      BlankIdentifier "_"
+					    RightBracket "]"
+					    IdentifierExpression
+					      Identifier "u8"
+					  LeftBrace "{"
+					  LiteralExpression
+					    IntegerLiteral "1"
+					  Comma ","
+					  LiteralExpression
+					    IntegerLiteral "2"
+					  Comma ","
+					  LiteralExpression
+					    IntegerLiteral "3"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(arrayInit)
+
+			val fieldOfAnon = assertExprTree(
+				source = ".{ .a = 1 }.a",
+				expectedTree = """
+					FieldAccessExpression
+					  InitializerExpression
+					    Dot "."
+					    LeftBrace "{"
+					    FieldInitializer
+					      Dot "."
+					      Identifier "a"
+					      Assign "="
+					      LiteralExpression
+					        IntegerLiteral "1"
+					    RightBrace "}"
+					  Dot "."
+					  Identifier "a"
+				""",
+			)
+			assertNoDiagnostics(fieldOfAnon)
+		}
+
+		@Test
+		fun `parses realistic ZON manifest expression`() {
+			val source = """
+				.{
+				    .name = .my_app,
+				    .version = "0.1.0",
+				    .paths = .{ "build.zig", "src" },
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					InitializerExpression
+					  Dot "."
+					  LeftBrace "{"
+					  FieldInitializer
+					    Dot "."
+					    Identifier "name"
+					    Assign "="
+					    DotIdentifierExpression
+					      Dot "."
+					      Identifier "my_app"
+					  Comma ","
+					  FieldInitializer
+					    Dot "."
+					    Identifier "version"
+					    Assign "="
+					    LiteralExpression
+					      StringLiteral "\"0.1.0\""
+					  Comma ","
+					  FieldInitializer
+					    Dot "."
+					    Identifier "paths"
+					    Assign "="
+					    InitializerExpression
+					      Dot "."
+					      LeftBrace "{"
+					      LiteralExpression
+					        StringLiteral "\"build.zig\""
+					      Comma ","
+					      LiteralExpression
+					        StringLiteral "\"src\""
+					      RightBrace "}"
+					  Comma ","
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses tagged union initializers and field accesses inside initializers`() {
+			val fieldAccessItems = assertExprTree(
+				source = ".{ a.b, c.d }",
+				expectedTree = """
+					InitializerExpression
+					  Dot "."
+					  LeftBrace "{"
+					  FieldAccessExpression
+					    IdentifierExpression
+					      Identifier "a"
+					    Dot "."
+					    Identifier "b"
+					  Comma ","
+					  FieldAccessExpression
+					    IdentifierExpression
+					      Identifier "c"
+					    Dot "."
+					    Identifier "d"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(fieldAccessItems)
+
+			val taggedUnion = assertTree(
+				source = "const u: MyUnion = .{ .tag = .{ .x = a.b, .y = 2 } };",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "u"
+					    Colon ":"
+					    IdentifierExpression
+					      Identifier "MyUnion"
+					    Assign "="
+					    InitializerExpression
+					      Dot "."
+					      LeftBrace "{"
+					      FieldInitializer
+					        Dot "."
+					        Identifier "tag"
+					        Assign "="
+					        InitializerExpression
+					          Dot "."
+					          LeftBrace "{"
+					          FieldInitializer
+					            Dot "."
+					            Identifier "x"
+					            Assign "="
+					            FieldAccessExpression
+					              IdentifierExpression
+					                Identifier "a"
+					              Dot "."
+					              Identifier "b"
+					          Comma ","
+					          FieldInitializer
+					            Dot "."
+					            Identifier "y"
+					            Assign "="
+					            LiteralExpression
+					              IntegerLiteral "2"
+					          RightBrace "}"
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(taggedUnion)
+		}
+	}
+
+	@Nested
 	inner class UnaryExpressions {
 
 		@Test
@@ -1629,6 +1888,143 @@ class ExpressionParserTest {
 				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Identifier),
 				startOffset = "[*".length,
 				width = 2,
+			)
+		}
+
+		@Test
+		fun `recovers on unclosed initializer, missing comma, and missing field value`() {
+			val unclosed = assertTree(
+				source = "const p = Point{ .x = 1;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "p"
+					    Assign "="
+					    InitializerExpression
+					      IdentifierExpression
+					        Identifier "Point"
+					      LeftBrace "{"
+					      FieldInitializer
+					        Dot "."
+					        Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					      RightBrace [synthetic]
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = unclosed,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightBrace),
+				startOffset = "const p = Point{ .x = 1".length,
+			)
+
+			val missingComma = assertExprTree(
+				source = ".{ 1 2 }",
+				expectedTree = """
+					InitializerExpression
+					  Dot "."
+					  LeftBrace "{"
+					  LiteralExpression
+					    IntegerLiteral "1"
+					  Comma [synthetic]
+					  LiteralExpression
+					    IntegerLiteral "2"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingComma,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Comma),
+				startOffset = ".{ 1".length,
+			)
+
+			val missingValue = assertExprTree(
+				source = ".{ .x = , .y = 2 }",
+				expectedTree = """
+					InitializerExpression
+					  Dot "."
+					  LeftBrace "{"
+					  FieldInitializer
+					    Dot "."
+					    Identifier "x"
+					    Assign "="
+					    PlaceholderExpression
+					  Comma ","
+					  FieldInitializer
+					    Dot "."
+					    Identifier "y"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "2"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingValue,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = ".{ .x =".length,
+			)
+		}
+
+		@Test
+		fun `recovers cleanly on mid-edit initializer fields and missing leading dot`() {
+			// Mid-edit: user typed '.' to start a new field name for LSP completion.
+			val midEditDot = assertTree(
+				source = "const p = Point{ .x = 1, .};",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "p"
+					    Assign "="
+					    InitializerExpression
+					      IdentifierExpression
+					        Identifier "Point"
+					      LeftBrace "{"
+					      FieldInitializer
+					        Dot "."
+					        Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					      Comma ","
+					      DotIdentifierExpression
+					        Dot "."
+					        Identifier [synthetic]
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = midEditDot,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = "const p = Point{ .x = 1, .".length,
+			)
+
+			// Habit from Rust/C: user forgot the leading '.' before a field name.
+			val missingLeadingDot = assertExprTree(
+				source = "Point{ x = 1 }",
+				expectedTree = """
+					InitializerExpression
+					  IdentifierExpression
+					    Identifier "Point"
+					  LeftBrace "{"
+					  IdentifierExpression
+					    Identifier "x"
+					  Comma [synthetic]
+					  UnexpectedTokens
+					    Assign "="
+					    IntegerLiteral "1"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingLeadingDot,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Comma),
+				startOffset = "Point{ x".length,
 			)
 		}
 	}
