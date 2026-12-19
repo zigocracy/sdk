@@ -19,13 +19,25 @@ internal fun ParserState.parseBlock() = node(NodeKind.Block) {
 	expect(TokenKind.RightBrace)
 }
 
+private fun ParserState.parseAssignExpression() {
+	val mark = start()
+	withBarrier(ASSIGN_OPS) {
+		parseExpression()
+	}
+	if (current() in ASSIGN_OPS) {
+		bump()
+		parseExpression()
+		finish(mark, NodeKind.Assignment)
+	}
+}
+
 private fun ParserState.parseBlockStatement() {
 	when (current()) {
 		TokenKind.ConstKeyword, TokenKind.VarKeyword -> parseLocalVarDeclaration()
 		TokenKind.LeftBrace -> parseBlock()
 		in EXPRESSION_START -> node(NodeKind.ExpressionStatement) {
 			withBarrier(SEMICOLON) {
-				parseExpression()
+				parseAssignExpression()
 			}
 			expect(TokenKind.Semicolon)
 		}

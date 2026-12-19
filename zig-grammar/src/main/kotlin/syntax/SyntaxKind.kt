@@ -233,6 +233,7 @@ enum class NodeKind : SyntaxKind {
 
 	// region Statements
 	Block,
+	Assignment,
 	ExpressionStatement,
 	PlaceholderStatement,
 	// endregion
