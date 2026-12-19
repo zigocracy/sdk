@@ -4,19 +4,15 @@ import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.parser.ParserState
 import com.zigocracy.sdk.zig.parser.TokenSet
 import com.zigocracy.sdk.zig.syntax.NodeKind
+import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
 private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
+private val RIGHT_BRACKET = TokenSet.of(TokenKind.RightBracket)
 private val BITWISE_OR = TokenSet.of(TokenKind.BitwiseOr)
-
-private val PREFIX_OPS = TokenSet.of(
-	TokenKind.ExclamationMark,
-	TokenKind.Minus,
-	TokenKind.Tilde,
-	TokenKind.MinusWrap,
-	TokenKind.BitwiseAnd,
-	TokenKind.TryKeyword,
-)
+private val COMMA = TokenSet.of(TokenKind.Comma)
+private val SLICE_START_BARRIER = TokenSet.of(TokenKind.Range, TokenKind.RightBracket)
+private val SLICE_END_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightBracket)
 
 /**
  * Parses an expression, recording a [NodeKind.PlaceholderExpression] if no expression can start
@@ -102,14 +98,92 @@ private fun ParserState.parsePayload() = node(NodeKind.Payload) {
 }
 
 private fun ParserState.parsePrefixExpression() {
-	if (current() in PREFIX_OPS) {
+	if (current() in PREFIX_EXPR_OPS) {
 		node(NodeKind.UnaryExpression) {
 			bump()
 			parsePrefixExpression()
 		}
 	} else {
-		parsePrimaryExpression()
+		parseSuffixExpression()
 	}
+}
+
+private fun ParserState.parseSuffixExpression() {
+	val mark = start()
+	parsePrimaryExpression()
+
+	while (true) {
+		when (current()) {
+			TokenKind.Dot -> {
+				bump() // '.'
+				expect(TokenKind.Identifier)
+				finish(mark, NodeKind.FieldAccessExpression)
+			}
+
+			TokenKind.PtrDereference -> {
+				bump() // '.*'
+				finish(mark, NodeKind.DereferenceExpression)
+			}
+
+			TokenKind.OptionalUnwrap -> {
+				bump() // '.?'
+				finish(mark, NodeKind.OptionalUnwrapExpression)
+			}
+
+			TokenKind.LeftParen -> {
+				parseArgumentList()
+				finish(mark, NodeKind.CallExpression)
+			}
+
+			TokenKind.LeftBracket -> parseIndexOrSliceSuffix(mark)
+
+			else -> break
+		}
+	}
+}
+
+private fun ParserState.parseIndexOrSliceSuffix(mark: SyntaxStreamBuilder.StartMark) {
+	bump() // '['
+	withBarrier(SLICE_START_BARRIER) {
+		parseExpression()
+	}
+
+	if (eat(TokenKind.Range)) {
+		if (current() != TokenKind.Colon && current() != TokenKind.RightBracket && current() in EXPRESSION_START) {
+			withBarrier(SLICE_END_BARRIER) {
+				parseExpression()
+			}
+		}
+		if (eat(TokenKind.Colon)) {
+			withBarrier(RIGHT_BRACKET) {
+				parseExpression()
+			}
+		}
+		expect(TokenKind.RightBracket)
+		finish(mark, NodeKind.SliceExpression)
+	} else {
+		expect(TokenKind.RightBracket)
+		finish(mark, NodeKind.IndexExpression)
+	}
+}
+
+private fun ParserState.parseArgumentList() = node(NodeKind.ArgumentList) {
+	if (!eat(TokenKind.LeftParen)) {
+		expect(TokenKind.LeftParen)
+		expect(TokenKind.RightParen)
+		return@node
+	}
+
+	repeatUntil(stop = RIGHT_PAREN) {
+		if (current() !in EXPRESSION_START) return@repeatUntil
+		withBarrier(COMMA) {
+			parseExpression()
+		}
+		if (!eat(TokenKind.Comma) && !atEnd() && current() !in activeBarriers) {
+			expect(TokenKind.Comma)
+		}
+	}
+	expect(TokenKind.RightParen)
 }
 
 private fun ParserState.parsePrimaryExpression() {
@@ -132,6 +206,26 @@ private fun ParserState.parsePrimaryExpression() {
 		}
 
 		TokenKind.LeftParen -> parseGroupedExpression()
+
+		TokenKind.Dot -> node(NodeKind.DotIdentifierExpression) {
+			bump() // '.'
+			expect(TokenKind.Identifier)
+		}
+
+		TokenKind.ErrorKeyword -> node(NodeKind.ErrorAccessExpression) {
+			bump() // 'error'
+			expect(TokenKind.Dot)
+			expect(TokenKind.Identifier)
+		}
+
+		TokenKind.UnreachableKeyword -> node(NodeKind.UnreachableExpression) {
+			bump()
+		}
+
+		TokenKind.BuiltinIdentifier -> node(NodeKind.BuiltinCallExpression) {
+			bump()
+			parseArgumentList()
+		}
 
 		else -> emitPlaceholder(
 			NodeKind.PlaceholderExpression,

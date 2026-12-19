@@ -17,3 +17,27 @@ internal val VAR_DECL_START: TokenSet = TokenSet.of(
 ) + VAR_DECL_MODIFIERS
 
 internal val CONTAINER_MEMBER_SYNC: TokenSet = VAR_DECL_START
+
+internal val PREFIX_EXPR_OPS: TokenSet = TokenSet.of(
+	TokenKind.ExclamationMark,
+	TokenKind.Minus,
+	TokenKind.Tilde,
+	TokenKind.MinusWrap,
+	TokenKind.BitwiseAnd,
+	TokenKind.TryKeyword,
+)
+
+internal val EXPRESSION_START: TokenSet = TokenSet.of(
+	TokenKind.Identifier,
+	TokenKind.BlankIdentifier,
+	TokenKind.IntegerLiteral,
+	TokenKind.FloatLiteral,
+	TokenKind.CharLiteral,
+	TokenKind.StringLiteral,
+	TokenKind.MultilineStringPart,
+	TokenKind.LeftParen,
+	TokenKind.Dot,
+	TokenKind.ErrorKeyword,
+	TokenKind.UnreachableKeyword,
+	TokenKind.BuiltinIdentifier,
+) + PREFIX_EXPR_OPS

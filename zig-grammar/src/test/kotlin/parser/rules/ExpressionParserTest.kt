@@ -124,6 +124,212 @@ class ExpressionParserTest {
 			)
 			assertNoDiagnostics(stream)
 		}
+
+		@Test
+		fun `parses dot identifier, error access, unreachable, and builtin call`() {
+			val dotStream = assertExprTree(
+				source = ".ok",
+				expectedTree = """
+					DotIdentifierExpression
+					  Dot "."
+					  Identifier "ok"
+				""",
+			)
+			assertNoDiagnostics(dotStream)
+
+			val errorStream = assertExprTree(
+				source = "error.OutOfMemory",
+				expectedTree = """
+					ErrorAccessExpression
+					  ErrorKeyword "error"
+					  Dot "."
+					  Identifier "OutOfMemory"
+				""",
+			)
+			assertNoDiagnostics(errorStream)
+
+			val unreachableStream = assertExprTree(
+				source = "unreachable",
+				expectedTree = """
+					UnreachableExpression
+					  UnreachableKeyword "unreachable"
+				""",
+			)
+			assertNoDiagnostics(unreachableStream)
+
+			val builtinStream = assertExprTree(
+				source = """@import("std")""",
+				expectedTree = """
+					BuiltinCallExpression
+					  BuiltinIdentifier "@import"
+					  ArgumentList
+					    LeftParen "("
+					    LiteralExpression
+					      StringLiteral "\"std\""
+					    RightParen ")"
+				""",
+			)
+			assertNoDiagnostics(builtinStream)
+		}
+	}
+
+	@Nested
+	inner class PostfixExpressions {
+
+		@Test
+		fun `parses chained field access, dereference, and optional unwrap`() {
+			val stream = assertExprTree(
+				source = "a.b.*.?[0]",
+				expectedTree = """
+					IndexExpression
+					  OptionalUnwrapExpression
+					    DereferenceExpression
+					      FieldAccessExpression
+					        IdentifierExpression
+					          Identifier "a"
+					        Dot "."
+					        Identifier "b"
+					      PtrDereference ".*"
+					    OptionalUnwrap ".?"
+					  LeftBracket "["
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  RightBracket "]"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses all slice forms with optional end and sentinel`() {
+			val openEnded = assertExprTree(
+				source = "a[0..]",
+				expectedTree = """
+					SliceExpression
+					  IdentifierExpression
+					    Identifier "a"
+					  LeftBracket "["
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  Range ".."
+					  RightBracket "]"
+				""",
+			)
+			assertNoDiagnostics(openEnded)
+
+			val sentinelOnly = assertExprTree(
+				source = "a[0.. :0]",
+				expectedTree = """
+					SliceExpression
+					  IdentifierExpression
+					    Identifier "a"
+					  LeftBracket "["
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  Range ".."
+					  Colon ":"
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  RightBracket "]"
+				""",
+			)
+			assertNoDiagnostics(sentinelOnly)
+
+			val fullSlice = assertExprTree(
+				source = "a[0..n:0]",
+				expectedTree = """
+					SliceExpression
+					  IdentifierExpression
+					    Identifier "a"
+					  LeftBracket "["
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  Range ".."
+					  IdentifierExpression
+					    Identifier "n"
+					  Colon ":"
+					  LiteralExpression
+					    IntegerLiteral "0"
+					  RightBracket "]"
+				""",
+			)
+			assertNoDiagnostics(fullSlice)
+		}
+
+		@Test
+		fun `parses nested calls, trailing commas, and decl literal calls`() {
+			val nestedCall = assertExprTree(
+				source = "foo(bar(1, 2), 3,)",
+				expectedTree = """
+					CallExpression
+					  IdentifierExpression
+					    Identifier "foo"
+					  ArgumentList
+					    LeftParen "("
+					    CallExpression
+					      IdentifierExpression
+					        Identifier "bar"
+					      ArgumentList
+					        LeftParen "("
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        Comma ","
+					        LiteralExpression
+					          IntegerLiteral "2"
+					        RightParen ")"
+					    Comma ","
+					    LiteralExpression
+					      IntegerLiteral "3"
+					    Comma ","
+					    RightParen ")"
+				""",
+			)
+			assertNoDiagnostics(nestedCall)
+
+			val declLiteralCall = assertExprTree(
+				source = ".init(1, 2)",
+				expectedTree = """
+					CallExpression
+					  DotIdentifierExpression
+					    Dot "."
+					    Identifier "init"
+					  ArgumentList
+					    LeftParen "("
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Comma ","
+					    LiteralExpression
+					      IntegerLiteral "2"
+					    RightParen ")"
+				""",
+			)
+			assertNoDiagnostics(declLiteralCall)
+		}
+
+		@Test
+		fun `binds postfix chains tighter than prefix unary operators`() {
+			val stream = assertExprTree(
+				source = "-a.b(1).*",
+				expectedTree = """
+					UnaryExpression
+					  Minus "-"
+					  DereferenceExpression
+					    CallExpression
+					      FieldAccessExpression
+					        IdentifierExpression
+					          Identifier "a"
+					        Dot "."
+					        Identifier "b"
+					      ArgumentList
+					        LeftParen "("
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        RightParen ")"
+					    PtrDereference ".*"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
 	}
 
 	@Nested
@@ -736,6 +942,125 @@ class ExpressionParserTest {
 					DiagnosticCode.ParserError.InvalidLogicalAnd,
 				),
 				codes,
+			)
+		}
+
+		@Test
+		fun `recovers cleanly on missing builtin parens, unclosed call, missing comma, and incomplete postfix`() {
+			val missingBuiltinParens = assertTree(
+				source = "const x = @import;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    BuiltinCallExpression
+					      BuiltinIdentifier "@import"
+					      ArgumentList
+					        LeftParen [synthetic]
+					        RightParen [synthetic]
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingBuiltinParens,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+				startOffset = "const x = @import".length,
+			)
+
+			val unclosedCall = assertTree(
+				source = "const x = foo(a;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    CallExpression
+					      IdentifierExpression
+					        Identifier "foo"
+					      ArgumentList
+					        LeftParen "("
+					        IdentifierExpression
+					          Identifier "a"
+					        RightParen [synthetic]
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = unclosedCall,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightParen),
+				startOffset = "const x = foo(a".length,
+			)
+
+			val missingComma = assertExprTree(
+				source = "foo(a b)",
+				expectedTree = """
+					CallExpression
+					  IdentifierExpression
+					    Identifier "foo"
+					  ArgumentList
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "a"
+					    Comma [synthetic]
+					    IdentifierExpression
+					      Identifier "b"
+					    RightParen ")"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingComma,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Comma),
+				startOffset = "foo(a".length,
+			)
+
+			val incompleteField = assertTree(
+				source = "const x = a.;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    FieldAccessExpression
+					      IdentifierExpression
+					        Identifier "a"
+					      Dot "."
+					      Identifier [synthetic]
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = incompleteField,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = "const x = a.".length,
+			)
+
+			val unclosedSlice = assertTree(
+				source = "const x = a[0..;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    SliceExpression
+					      IdentifierExpression
+					        Identifier "a"
+					      LeftBracket "["
+					      LiteralExpression
+					        IntegerLiteral "0"
+					      Range ".."
+					      RightBracket [synthetic]
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = unclosedSlice,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightBracket),
+				startOffset = "const x = a[0..".length,
 			)
 		}
 	}

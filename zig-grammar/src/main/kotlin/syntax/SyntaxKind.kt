@@ -190,15 +190,26 @@ enum class NodeKind : SyntaxKind {
 
 	// region Expressions
 	IdentifierExpression,
+	DotIdentifierExpression,
+	ErrorAccessExpression,
+	UnreachableExpression,
 	LiteralExpression,
 	GroupedExpression,
 	UnaryExpression,
 	BinaryExpression,
+	FieldAccessExpression,
+	DereferenceExpression,
+	OptionalUnwrapExpression,
+	IndexExpression,
+	SliceExpression,
+	CallExpression,
+	BuiltinCallExpression,
 	PlaceholderExpression,
 	// endregion
 
 	// region Clauses
 	Payload,
+	ArgumentList,
 	// endregion
 
 	// region Statements
