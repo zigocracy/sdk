@@ -39,6 +39,9 @@ class EnglishDiagnosticLocalizerTest {
 			val unexpected = EnglishDiagnosticLocalizer.localize(
 				DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Assign)
 			)
+			val declaration = EnglishDiagnosticLocalizer.localize(
+				DiagnosticCode.ParserError.ExpectedDeclaration
+			)
 			val expression = EnglishDiagnosticLocalizer.localize(
 				DiagnosticCode.ParserError.ExpectedExpression
 			)
@@ -46,6 +49,10 @@ class EnglishDiagnosticLocalizerTest {
 			assertEquals("Unexpected assignment operator `=`", unexpected.message)
 			assertNull(unexpected.note)
 			assertNull(unexpected.help)
+
+			assertEquals("Expected declaration", declaration.message)
+			assertNull(declaration.note)
+			assertNull(declaration.help)
 
 			assertEquals("Expected expression", expression.message)
 			assertNull(expression.note)

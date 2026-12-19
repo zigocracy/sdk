@@ -235,6 +235,30 @@ class ParserStateTest {
 			assertTrue(cursor.forward())
 			assertEquals(TokenKind.ConstKeyword, cursor.event.kind)
 		}
+
+		@Test
+		fun `node helper opens and closes a boundary even on early return`() {
+			val source = "  42"
+			val state = stateOf(source)
+
+			fun parseWithEarlyReturn() {
+				state.node(NodeKind.LiteralExpression) {
+					state.bump()
+					return
+				}
+			}
+
+			val root = state.startRoot()
+			parseWithEarlyReturn()
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			val cursor = stream.cursor()
+			assertTrue(cursor.down())
+			assertEquals(TokenKind.Whitespace, cursor.event.kind)
+			assertTrue(cursor.forward())
+			assertEquals(NodeEvent(NodeKind.LiteralExpression, slotCount = 1), cursor.event)
+		}
 	}
 
 	@Nested

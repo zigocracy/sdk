@@ -1,5 +1,6 @@
 package com.zigocracy.sdk.zig.parser
 
+import com.zigocracy.sdk.zig.parser.rules.parseContainerMembers
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.text.TextStream
@@ -16,11 +17,7 @@ object Parser {
 
 	private fun parseFile(state: ParserState): SyntaxStream {
 		val rootMark = state.startRoot()
-
-		while (!state.atEnd()) {
-			state.bump()
-		}
-
+		state.parseContainerMembers()
 		return state.finishRoot(rootMark, NodeKind.File)
 	}
 }

@@ -52,6 +52,8 @@ sealed interface DiagnosticCode {
 		@JvmRecord
 		data class ExpectedToken(val expected: TokenKind) : ParserError
 
+		data object ExpectedDeclaration : ParserError
+
 		data object ExpectedExpression : ParserError
 
 		@JvmRecord

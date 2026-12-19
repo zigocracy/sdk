@@ -148,6 +148,20 @@ internal class ParserState(private val stream: TextStream) {
 	}
 
 	/**
+	 * Parses [block] inside a new node of [kind], closing the node when [block] finishes.
+	 *
+	 * Prefer this over manual [start] and [finish] calls when the [NodeKind] is known upfront.
+	 */
+	inline fun <T> node(kind: NodeKind, block: () -> T): T {
+		val mark = start()
+		return try {
+			block()
+		} finally {
+			finish(mark, kind)
+		}
+	}
+
+	/**
 	 * Closes the root node.
 	 * Any remaining trailing [layout trivia][TokenKind.isLayoutTrivia] is included inside the
 	 * root node.

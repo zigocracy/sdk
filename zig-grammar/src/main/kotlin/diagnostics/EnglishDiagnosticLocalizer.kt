@@ -101,6 +101,10 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			message = "Expected ${describeToken(code.expected)}",
 		)
 
+		DiagnosticCode.ParserError.ExpectedDeclaration -> DiagnosticPresentation(
+			message = "Expected declaration",
+		)
+
 		DiagnosticCode.ParserError.ExpectedExpression -> DiagnosticPresentation(
 			message = "Expected expression",
 		)
