@@ -58,7 +58,7 @@ private fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark
 
 	if (eat(TokenKind.Colon)) {
 		withBarrier(VAR_TYPE_BARRIER) {
-			parseExpression()
+			parseTypeExpression()
 		}
 	}
 

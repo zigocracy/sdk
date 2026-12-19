@@ -333,6 +333,159 @@ class ExpressionParserTest {
 	}
 
 	@Nested
+	inner class TypeCombinators {
+
+		@Test
+		fun `parses nested optional types`() {
+			val stream = assertExprTree(
+				source = "??u32",
+				expectedTree = """
+					OptionalType
+					  QuestionMark "?"
+					  OptionalType
+					    QuestionMark "?"
+					    IdentifierExpression
+					      Identifier "u32"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses error union expressions and composes them with optionals`() {
+			val errorUnionOptional = assertExprTree(
+				source = "E!?u32",
+				expectedTree = """
+					ErrorUnionExpression
+					  IdentifierExpression
+					    Identifier "E"
+					  ExclamationMark "!"
+					  OptionalType
+					    QuestionMark "?"
+					    IdentifierExpression
+					      Identifier "u32"
+				""",
+			)
+			assertNoDiagnostics(errorUnionOptional)
+
+			val optionalErrorUnion = assertExprTree(
+				source = "?E!u32",
+				expectedTree = """
+					OptionalType
+					  QuestionMark "?"
+					  ErrorUnionExpression
+					    IdentifierExpression
+					      Identifier "E"
+					    ExclamationMark "!"
+					    IdentifierExpression
+					      Identifier "u32"
+				""",
+			)
+			assertNoDiagnostics(optionalErrorUnion)
+
+			val nestedErrorUnion = assertExprTree(
+				source = "E1!E2!u32",
+				expectedTree = """
+					ErrorUnionExpression
+					  IdentifierExpression
+					    Identifier "E1"
+					  ExclamationMark "!"
+					  ErrorUnionExpression
+					    IdentifierExpression
+					      Identifier "E2"
+					    ExclamationMark "!"
+					    IdentifierExpression
+					      Identifier "u32"
+				""",
+			)
+			assertNoDiagnostics(nestedErrorUnion)
+		}
+
+		@Test
+		fun `parses standalone and typed anyframe types`() {
+			val bare = assertExprTree(
+				source = "anyframe",
+				expectedTree = """
+					AnyframeType
+					  AnyframeKeyword "anyframe"
+				""",
+			)
+			assertNoDiagnostics(bare)
+
+			val typed = assertExprTree(
+				source = "?anyframe->?u32",
+				expectedTree = """
+					OptionalType
+					  QuestionMark "?"
+					  AnyframeType
+					    AnyframeKeyword "anyframe"
+					    SkinnyArrow "->"
+					    OptionalType
+					      QuestionMark "?"
+					      IdentifierExpression
+					        Identifier "u32"
+				""",
+			)
+			assertNoDiagnostics(typed)
+		}
+
+		@Test
+		fun `parses type combinators inside var declarations and builtin call arguments`() {
+			val stream = assertTree(
+				source = "const x: ?E!u32 = @as(?u32, 0);",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Colon ":"
+					    OptionalType
+					      QuestionMark "?"
+					      ErrorUnionExpression
+					        IdentifierExpression
+					          Identifier "E"
+					        ExclamationMark "!"
+					        IdentifierExpression
+					          Identifier "u32"
+					    Assign "="
+					    BuiltinCallExpression
+					      BuiltinIdentifier "@as"
+					      ArgumentList
+					        LeftParen "("
+					        OptionalType
+					          QuestionMark "?"
+					          IdentifierExpression
+					            Identifier "u32"
+					        Comma ","
+					        LiteralExpression
+					          IntegerLiteral "0"
+					        RightParen ")"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `binds error union tighter than prefix unary NOT`() {
+			val stream = assertExprTree(
+				source = "!E!u32",
+				expectedTree = """
+					UnaryExpression
+					  ExclamationMark "!"
+					  ErrorUnionExpression
+					    IdentifierExpression
+					      Identifier "E"
+					    ExclamationMark "!"
+					    IdentifierExpression
+					      Identifier "u32"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+	}
+
+	@Nested
 	inner class UnaryExpressions {
 
 		@Test
@@ -1061,6 +1214,81 @@ class ExpressionParserTest {
 				stream = unclosedSlice,
 				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightBracket),
 				startOffset = "const x = a[0..".length,
+			)
+		}
+
+		@Test
+		fun `emits placeholder when optional, error union, or anyframe payload type is missing`() {
+			val missingOptional = assertTree(
+				source = "const x: ? = 1;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Colon ":"
+					    OptionalType
+					      QuestionMark "?"
+					      PlaceholderExpression
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingOptional,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "const x: ?".length,
+			)
+
+			val missingPayload = assertTree(
+				source = "const x: E! = 1;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Colon ":"
+					    ErrorUnionExpression
+					      IdentifierExpression
+					        Identifier "E"
+					      ExclamationMark "!"
+					      PlaceholderExpression
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingPayload,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "const x: E!".length,
+			)
+
+			val missingAnyframe = assertTree(
+				source = "const x: anyframe-> = 1;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Colon ":"
+					    AnyframeType
+					      AnyframeKeyword "anyframe"
+					      SkinnyArrow "->"
+					      PlaceholderExpression
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingAnyframe,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "const x: anyframe->".length,
 			)
 		}
 	}

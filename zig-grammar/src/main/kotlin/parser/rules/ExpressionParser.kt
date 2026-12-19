@@ -104,7 +104,38 @@ private fun ParserState.parsePrefixExpression() {
 			parsePrefixExpression()
 		}
 	} else {
-		parseSuffixExpression()
+		parseTypeExpression()
+	}
+}
+
+/**
+ * Parses a Zig type expression, recording a [NodeKind.PlaceholderExpression] if no type can start
+ * at the current token.
+ */
+internal fun ParserState.parseTypeExpression() {
+	when {
+		current() == TokenKind.QuestionMark -> node(NodeKind.OptionalType) {
+			bump() // '?'
+			parseTypeExpression()
+		}
+
+		current() == TokenKind.AnyframeKeyword && peek(1) == TokenKind.SkinnyArrow -> node(NodeKind.AnyframeType) {
+			bump() // 'anyframe'
+			bump() // '->'
+			parseTypeExpression()
+		}
+
+		else -> parseErrorUnionExpression()
+	}
+}
+
+private fun ParserState.parseErrorUnionExpression() {
+	val mark = start()
+	parseSuffixExpression()
+
+	if (eat(TokenKind.ExclamationMark)) {
+		parseTypeExpression()
+		finish(mark, NodeKind.ErrorUnionExpression)
 	}
 }
 
@@ -219,6 +250,10 @@ private fun ParserState.parsePrimaryExpression() {
 		}
 
 		TokenKind.UnreachableKeyword -> node(NodeKind.UnreachableExpression) {
+			bump()
+		}
+
+		TokenKind.AnyframeKeyword -> node(NodeKind.AnyframeType) {
 			bump()
 		}
 

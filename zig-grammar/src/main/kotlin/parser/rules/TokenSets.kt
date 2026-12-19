@@ -40,4 +40,6 @@ internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.ErrorKeyword,
 	TokenKind.UnreachableKeyword,
 	TokenKind.BuiltinIdentifier,
+	TokenKind.QuestionMark,
+	TokenKind.AnyframeKeyword,
 ) + PREFIX_EXPR_OPS

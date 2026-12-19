@@ -204,7 +204,13 @@ enum class NodeKind : SyntaxKind {
 	SliceExpression,
 	CallExpression,
 	BuiltinCallExpression,
+	ErrorUnionExpression,
 	PlaceholderExpression,
+	// endregion
+
+	// region Types
+	OptionalType,
+	AnyframeType,
 	// endregion
 
 	// region Clauses
