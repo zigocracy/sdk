@@ -89,6 +89,11 @@ internal val COMPOUND_ASSIGN_OPS: TokenSet = TokenSet.of(
 
 internal val ASSIGN_OPS: TokenSet = TokenSet.of(TokenKind.Assign) + COMPOUND_ASSIGN_OPS
 
-internal val STATEMENT_SYNC: TokenSet = VAR_KEYWORDS + JUMP_KEYWORDS + TokenSet.of(
+internal val DEFER_KEYWORDS: TokenSet = TokenSet.of(
+	TokenKind.DeferKeyword,
+	TokenKind.ErrdeferKeyword,
+)
+
+internal val STATEMENT_SYNC: TokenSet = VAR_KEYWORDS + JUMP_KEYWORDS + DEFER_KEYWORDS + TokenSet.of(
 	TokenKind.LeftBrace,
 )

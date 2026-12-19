@@ -28,13 +28,44 @@ internal fun ParserState.parseBlock() = node(NodeKind.Block) {
 private fun ParserState.parseBlockStatement() {
 	when {
 		current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring()
-		current() == TokenKind.LeftBrace || isLabeledBlockStart() -> parseBlock()
-		current() in EXPRESSION_START -> node(NodeKind.ExpressionStatement) {
-			withBarrier(SEMICOLON) {
-				parseAssignExpression(allowVarBindings = true)
-			}
-			expect(TokenKind.Semicolon)
+		current() == TokenKind.DeferKeyword -> parseDeferStatement()
+		current() == TokenKind.ErrdeferKeyword -> parseErrdeferStatement()
+		isBlockStart() -> parseBlock()
+		current() in EXPRESSION_START -> parseExpressionStatement()
+	}
+}
+
+private fun ParserState.parseDeferStatement() = node(NodeKind.DeferStatement) {
+	bump() // 'defer'
+	parseBlockOrAssignStatement()
+}
+
+private fun ParserState.parseErrdeferStatement() = node(NodeKind.ErrdeferStatement) {
+	bump() // 'errdefer'
+	if (current() == TokenKind.BitwiseOr) {
+		parsePayload()
+	}
+	parseBlockOrAssignStatement()
+}
+
+private fun ParserState.parseExpressionStatement() = node(NodeKind.ExpressionStatement) {
+	withBarrier(SEMICOLON) {
+		parseAssignExpression(allowVarBindings = true)
+	}
+	expect(TokenKind.Semicolon)
+}
+
+private fun ParserState.isBlockStart(): Boolean =
+	current() == TokenKind.LeftBrace || isLabeledBlockStart()
+
+private fun ParserState.parseBlockOrAssignStatement() {
+	if (isBlockStart()) {
+		parseBlock()
+	} else {
+		withBarrier(SEMICOLON) {
+			parseAssignExpression()
 		}
+		expect(TokenKind.Semicolon)
 	}
 }
 

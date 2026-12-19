@@ -242,6 +242,8 @@ enum class NodeKind : SyntaxKind {
 	Block,
 	Assignment,
 	DestructuringAssignment,
+	DeferStatement,
+	ErrdeferStatement,
 	ExpressionStatement,
 	PlaceholderStatement,
 	// endregion

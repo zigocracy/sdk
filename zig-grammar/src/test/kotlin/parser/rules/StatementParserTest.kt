@@ -1066,6 +1066,290 @@ class StatementParserTest {
 	}
 
 	@Nested
+	inner class DeferStatements {
+
+		@Test
+		fun `parses defer with expression, assignment, destructuring, and blocks`() {
+			val source = """
+				{
+				    defer close();
+				    defer x = 0;
+				    defer a, b = .{ 1, 2 };
+				    defer {
+				        cleanup();
+				    }
+				    defer blk: {
+				        break :blk;
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  DeferStatement
+					    DeferKeyword "defer"
+					    CallExpression
+					      IdentifierExpression
+					        Identifier "close"
+					      ArgumentList
+					        LeftParen "("
+					        RightParen ")"
+					    Semicolon ";"
+					  DeferStatement
+					    DeferKeyword "defer"
+					    Assignment
+					      IdentifierExpression
+					        Identifier "x"
+					      Assign "="
+					      LiteralExpression
+					        IntegerLiteral "0"
+					    Semicolon ";"
+					  DeferStatement
+					    DeferKeyword "defer"
+					    DestructuringAssignment
+					      IdentifierExpression
+					        Identifier "a"
+					      Comma ","
+					      IdentifierExpression
+					        Identifier "b"
+					      Assign "="
+					      InitializerExpression
+					        Dot "."
+					        LeftBrace "{"
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        Comma ","
+					        LiteralExpression
+					          IntegerLiteral "2"
+					        RightBrace "}"
+					    Semicolon ";"
+					  DeferStatement
+					    DeferKeyword "defer"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "cleanup"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  DeferStatement
+					    DeferKeyword "defer"
+					    Block
+					      LabelDeclaration
+					        Identifier "blk"
+					        Colon ":"
+					      LeftBrace "{"
+					      ExpressionStatement
+					        BreakExpression
+					          BreakKeyword "break"
+					          LabelReference
+					            Colon ":"
+					            Identifier "blk"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses errdefer with and without capture payload`() {
+			val source = """
+				{
+				    errdefer rollback();
+				    errdefer {
+				        cleanup();
+				    }
+				    errdefer |err| log(err);
+				    errdefer |_| {
+				        abort();
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ErrdeferStatement
+					    ErrdeferKeyword "errdefer"
+					    CallExpression
+					      IdentifierExpression
+					        Identifier "rollback"
+					      ArgumentList
+					        LeftParen "("
+					        RightParen ")"
+					    Semicolon ";"
+					  ErrdeferStatement
+					    ErrdeferKeyword "errdefer"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "cleanup"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  ErrdeferStatement
+					    ErrdeferKeyword "errdefer"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier "err"
+					      BitwiseOr "|"
+					    CallExpression
+					      IdentifierExpression
+					        Identifier "log"
+					      ArgumentList
+					        LeftParen "("
+					        IdentifierExpression
+					          Identifier "err"
+					        RightParen ")"
+					    Semicolon ";"
+					  ErrdeferStatement
+					    ErrdeferKeyword "errdefer"
+					    Payload
+					      BitwiseOr "|"
+					      BlankIdentifier "_"
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "abort"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `recovers from missing defer body, missing semicolon, and unfinished errdefer payload`() {
+			val emptyDefer = assertExprTree(
+				source = "{ defer ; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  DeferStatement
+					    DeferKeyword "defer"
+					    PlaceholderExpression
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyDefer,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ defer".length,
+			)
+
+			val missingSemicolon = assertExprTree(
+				source = "{ defer close() return; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  DeferStatement
+					    DeferKeyword "defer"
+					    CallExpression
+					      IdentifierExpression
+					        Identifier "close"
+					      ArgumentList
+					        LeftParen "("
+					        RightParen ")"
+					    Semicolon [synthetic]
+					  ExpressionStatement
+					    ReturnExpression
+					      ReturnKeyword "return"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingSemicolon,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon),
+				startOffset = "{ defer close()".length,
+			)
+
+			val unclosedPayload = assertExprTree(
+				source = "{ errdefer |err cleanup(); }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ErrdeferStatement
+					    ErrdeferKeyword "errdefer"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier "err"
+					      BitwiseOr [synthetic]
+					    CallExpression
+					      IdentifierExpression
+					        Identifier "cleanup"
+					      ArgumentList
+					        LeftParen "("
+					        RightParen ")"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = unclosedPayload,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.BitwiseOr),
+				startOffset = "{ errdefer |err".length,
+			)
+
+			val midEditPayload = """
+				{
+				    errdefer |
+				    const x = 1;
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = midEditPayload,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ErrdeferStatement
+					    ErrdeferKeyword "errdefer"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier [synthetic]
+					      BitwiseOr [synthetic]
+					    PlaceholderExpression
+					    Semicolon [synthetic]
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = midEditPayload.indexOf('|') + 1,
+			)
+		}
+	}
+
+	@Nested
 	inner class BlockRecovery {
 
 		@Test
