@@ -205,6 +205,30 @@ internal class ParserState(private val stream: TextStream) {
 
 	fun atEnd(): Boolean = current() == null
 
+	/**
+	 * Returns `true` if [layout trivia][TokenKind.isLayoutTrivia] immediately precedes the token
+	 * at [distance] (using the same token indexing as [peek]), or `false` if EOF is reached first.
+	 *
+	 * @throws IllegalArgumentException if [distance] is negative.
+	 */
+	fun hasLayoutTriviaBefore(distance: Int = 0): Boolean {
+		require(distance >= 0) { "Lookahead distance cannot be negative: $distance" }
+		var rawIndex = 0
+		var seen = 0
+		var sawTrivia = false
+		while (true) {
+			val result = peekRaw(rawIndex) ?: return false
+			if (result.event.kind.isLayoutTrivia) {
+				sawTrivia = true
+			} else {
+				if (seen == distance) return sawTrivia
+				seen++
+				sawTrivia = false
+			}
+			rawIndex++
+		}
+	}
+
 	// endregion
 
 	// region Consumption
@@ -300,6 +324,42 @@ internal class ParserState(private val stream: TextStream) {
 		if (recovering) return
 		builder.addDiagnostic(SyntaxDiagnostic(code, startOffset, width))
 		recovering = true
+	}
+
+	/**
+	 * Records a parser diagnostic spanning the current token without consuming it.
+	 *
+	 * At EOF, it points at the end of the stream. If cascade suppression is active, the diagnostic
+	 * is ignored.
+	 */
+	fun reportErrorAtCurrent(code: DiagnosticCode.ParserError) {
+		var offset = builder.currentOffset
+		var rawIndex = 0
+		while (true) {
+			val result = peekRaw(rawIndex) ?: run {
+				reportError(code, startOffset = offset, width = 0)
+				return
+			}
+			if (!result.event.kind.isLayoutTrivia) {
+				reportError(code, startOffset = offset, width = result.event.width)
+				return
+			}
+			offset += result.event.width
+			rawIndex++
+		}
+	}
+
+	/**
+	 * Runs [block] and records a parser diagnostic spanning the tokens it consumes.
+	 *
+	 * Leading [layout trivia][TokenKind.isLayoutTrivia] is recorded before the span begins. If
+	 * cascade suppression is active, the diagnostic is ignored.
+	 */
+	fun reportErrorOver(code: DiagnosticCode.ParserError, block: () -> Unit) {
+		skipLayoutTrivia()
+		val start = builder.currentOffset
+		block()
+		reportError(code, startOffset = start, width = builder.currentOffset - start)
 	}
 
 	/**

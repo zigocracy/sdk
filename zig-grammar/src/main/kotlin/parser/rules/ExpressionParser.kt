@@ -7,12 +7,112 @@ import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
 private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
+private val BITWISE_OR = TokenSet.of(TokenKind.BitwiseOr)
+
+private val PREFIX_OPS = TokenSet.of(
+	TokenKind.ExclamationMark,
+	TokenKind.Minus,
+	TokenKind.Tilde,
+	TokenKind.MinusWrap,
+	TokenKind.BitwiseAnd,
+	TokenKind.TryKeyword,
+)
 
 /**
  * Parses an expression, recording a [NodeKind.PlaceholderExpression] if no expression can start
  * at the current token.
  */
 internal fun ParserState.parseExpression() {
+	parseBinaryExpression(enclosingOp = null)
+}
+
+private fun ParserState.parseBinaryExpression(enclosingOp: TokenKind?) {
+	val mark = start()
+	parsePrefixExpression()
+
+	while (true) {
+		val isDoubleAmpersand = isDoubleAmpersand()
+		val nextOp = if (isDoubleAmpersand) TokenKind.AndKeyword else current() ?: break
+		val nextGroup = PrecedenceGroup.of(nextOp) ?: break
+
+		if (enclosingOp != null && !shouldBindRight(enclosingOp, nextOp, nextGroup)) break
+
+		consumeBinaryOperator(nextOp, isDoubleAmpersand)
+		if (nextOp == TokenKind.CatchKeyword && current() == TokenKind.BitwiseOr) {
+			parsePayload()
+		}
+
+		parseBinaryExpression(enclosingOp = nextOp)
+		finish(mark, NodeKind.BinaryExpression)
+	}
+}
+
+private fun ParserState.isDoubleAmpersand(): Boolean =
+	current() == TokenKind.BitwiseAnd &&
+		peek(1) == TokenKind.BitwiseAnd &&
+		!hasLayoutTriviaBefore(1)
+
+private fun ParserState.shouldBindRight(
+	enclosingOp: TokenKind,
+	nextOp: TokenKind,
+	nextGroup: PrecedenceGroup,
+): Boolean {
+	val enclosingGroup = PrecedenceGroup.of(enclosingOp) ?: return true
+	return when (enclosingGroup.relationTo(nextGroup)) {
+		PrecedenceRelation.BindRight -> true
+		PrecedenceRelation.BindLeft -> false
+		PrecedenceRelation.Unchainable -> {
+			reportErrorAtCurrent(DiagnosticCode.ParserError.UnchainableOperator(nextOp))
+			false
+		}
+
+		PrecedenceRelation.Ambiguous -> {
+			reportErrorAtCurrent(DiagnosticCode.ParserError.AmbiguousPrecedence(enclosingOp, nextOp))
+			false
+		}
+	}
+}
+
+private fun ParserState.consumeBinaryOperator(op: TokenKind, isDoubleAmpersand: Boolean) {
+	if (isDoubleAmpersand) {
+		reportErrorOver(DiagnosticCode.ParserError.InvalidLogicalAnd) {
+			bump()
+			bump()
+		}
+		return
+	}
+
+	val next = peek(1)
+	if (next != null && next !in activeBarriers && hasLayoutTriviaBefore(0) != hasLayoutTriviaBefore(1)) {
+		reportErrorAtCurrent(DiagnosticCode.ParserError.MismatchedBinaryOperatorWhitespace(op))
+	}
+	bump()
+}
+
+private fun ParserState.parsePayload() = node(NodeKind.Payload) {
+	bump() // '|'
+	if (current() == TokenKind.BlankIdentifier) {
+		bump()
+	} else {
+		withBarrier(BITWISE_OR) {
+			expect(TokenKind.Identifier)
+		}
+	}
+	expect(TokenKind.BitwiseOr)
+}
+
+private fun ParserState.parsePrefixExpression() {
+	if (current() in PREFIX_OPS) {
+		node(NodeKind.UnaryExpression) {
+			bump()
+			parsePrefixExpression()
+		}
+	} else {
+		parsePrimaryExpression()
+	}
+}
+
+private fun ParserState.parsePrimaryExpression() {
 	when (current()) {
 		TokenKind.Identifier, TokenKind.BlankIdentifier -> node(NodeKind.IdentifierExpression) {
 			bump()

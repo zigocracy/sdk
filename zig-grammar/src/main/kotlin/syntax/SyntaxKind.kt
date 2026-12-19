@@ -192,7 +192,13 @@ enum class NodeKind : SyntaxKind {
 	IdentifierExpression,
 	LiteralExpression,
 	GroupedExpression,
+	UnaryExpression,
+	BinaryExpression,
 	PlaceholderExpression,
+	// endregion
+
+	// region Clauses
+	Payload,
 	// endregion
 
 	// region Statements

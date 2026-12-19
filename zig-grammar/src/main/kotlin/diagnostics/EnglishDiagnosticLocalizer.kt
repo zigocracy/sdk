@@ -112,6 +112,38 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 		is DiagnosticCode.ParserError.UnexpectedToken -> DiagnosticPresentation(
 			message = "Unexpected ${describeToken(code.found)}",
 		)
+
+		is DiagnosticCode.ParserError.AmbiguousPrecedence -> DiagnosticPresentation(
+			message = "Ambiguous precedence between ${describeToken(code.left)} and ${describeToken(code.right)}",
+			note = "These operators do not define a relative precedence in Zig.",
+			help = "Add parentheses around the left or right operation to make the grouping explicit.",
+		)
+
+		is DiagnosticCode.ParserError.UnchainableOperator -> DiagnosticPresentation(
+			message = "Cannot chain ${describeToken(code.operator)}",
+			help = when (code.operator) {
+				TokenKind.Equals,
+				TokenKind.NotEquals,
+				TokenKind.LessThan,
+				TokenKind.LessEqual,
+				TokenKind.GreaterThan,
+				TokenKind.GreaterEqual ->
+					"Add parentheses, or combine separate comparisons with `and`, for example `a < b and b < c`."
+
+				else -> "Add parentheses to group the operands explicitly."
+			},
+		)
+
+		is DiagnosticCode.ParserError.MismatchedBinaryOperatorWhitespace -> DiagnosticPresentation(
+			message = "Inconsistent spacing around ${describeToken(code.operator)}",
+			note = "Binary operators need matching spacing on both sides.",
+			help = "Add spaces on both sides or remove them from both sides, for example `a + b` or `a+b`.",
+		)
+
+		DiagnosticCode.ParserError.InvalidLogicalAnd -> DiagnosticPresentation(
+			message = "Zig uses keyword `and` instead of operator `&&`",
+			help = "Replace `&&` with `and`, for example `a and b`.",
+		)
 		// endregion
 	}
 

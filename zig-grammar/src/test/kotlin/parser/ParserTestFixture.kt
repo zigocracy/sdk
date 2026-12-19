@@ -1,7 +1,9 @@
 package com.zigocracy.sdk.zig.parser
 
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.parser.rules.parseExpression
 import com.zigocracy.sdk.zig.syntax.NodeEvent
+import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamCursor
 import com.zigocracy.sdk.zig.syntax.TokenEvent
@@ -33,6 +35,29 @@ internal fun assertTree(
 ): SyntaxStream {
 	val stream = parseSource(source)
 	assertEquals(expectedTree.trimIndent(), stream.dumpTree(source, includeTrivia))
+	return stream
+}
+
+/**
+ * Parses a standalone expression [source] with [parseExpression] and asserts that its tree dump
+ * matches [expectedTree] (without the outer `File` wrapper).
+ */
+internal fun assertExprTree(
+	source: String,
+	expectedTree: String,
+	includeTrivia: Boolean = false,
+): SyntaxStream {
+	val state = ParserState(StringTextStream(source))
+	val root = state.startRoot()
+	state.parseExpression()
+	val stream = state.finishRoot(root, NodeKind.File)
+	assertEquals(source.length, stream.computeTotalWidth()) {
+		"Stream width must match source length."
+	}
+	val actual = stream.dumpTree(source, includeTrivia)
+		.removePrefix("File\n")
+		.replace(Regex("(?m)^  "), "")
+	assertEquals(expectedTree.trimIndent(), actual)
 	return stream
 }
 

@@ -58,5 +58,16 @@ sealed interface DiagnosticCode {
 
 		@JvmRecord
 		data class UnexpectedToken(val found: TokenKind) : ParserError
+
+		@JvmRecord
+		data class AmbiguousPrecedence(val left: TokenKind, val right: TokenKind) : ParserError
+
+		@JvmRecord
+		data class UnchainableOperator(val operator: TokenKind) : ParserError
+
+		@JvmRecord
+		data class MismatchedBinaryOperatorWhitespace(val operator: TokenKind) : ParserError
+
+		data object InvalidLogicalAnd : ParserError
 	}
 }

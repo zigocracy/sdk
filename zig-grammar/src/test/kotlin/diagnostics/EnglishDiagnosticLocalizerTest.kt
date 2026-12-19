@@ -77,5 +77,52 @@ class EnglishDiagnosticLocalizerTest {
 				assertNull(expected.help)
 			}
 		}
+
+		@Test
+		fun `formats binary operator precedence, spacing, and logical AND diagnostics`() {
+			val ambiguous = EnglishDiagnosticLocalizer.localize(
+				DiagnosticCode.ParserError.AmbiguousPrecedence(TokenKind.OrKeyword, TokenKind.AndKeyword)
+			)
+			assertEquals("Ambiguous precedence between keyword `or` and keyword `and`", ambiguous.message)
+			assertEquals("These operators do not define a relative precedence in Zig.", ambiguous.note)
+			assertEquals(
+				"Add parentheses around the left or right operation to make the grouping explicit.",
+				ambiguous.help,
+			)
+
+			val unchainableCompare = EnglishDiagnosticLocalizer.localize(
+				DiagnosticCode.ParserError.UnchainableOperator(TokenKind.Equals)
+			)
+			assertEquals("Cannot chain equality operator `==`", unchainableCompare.message)
+			assertNull(unchainableCompare.note)
+			assertEquals(
+				"Add parentheses, or combine separate comparisons with `and`, for example `a < b and b < c`.",
+				unchainableCompare.help,
+			)
+
+			val unchainableShift = EnglishDiagnosticLocalizer.localize(
+				DiagnosticCode.ParserError.UnchainableOperator(TokenKind.Shl)
+			)
+			assertEquals("Cannot chain left shift operator `<<`", unchainableShift.message)
+			assertNull(unchainableShift.note)
+			assertEquals("Add parentheses to group the operands explicitly.", unchainableShift.help)
+
+			val spacing = EnglishDiagnosticLocalizer.localize(
+				DiagnosticCode.ParserError.MismatchedBinaryOperatorWhitespace(TokenKind.Plus)
+			)
+			assertEquals("Inconsistent spacing around operator `+`", spacing.message)
+			assertEquals("Binary operators need matching spacing on both sides.", spacing.note)
+			assertEquals(
+				"Add spaces on both sides or remove them from both sides, for example `a + b` or `a+b`.",
+				spacing.help,
+			)
+
+			val logicalAnd = EnglishDiagnosticLocalizer.localize(
+				DiagnosticCode.ParserError.InvalidLogicalAnd
+			)
+			assertEquals("Zig uses keyword `and` instead of operator `&&`", logicalAnd.message)
+			assertNull(logicalAnd.note)
+			assertEquals("Replace `&&` with `and`, for example `a and b`.", logicalAnd.help)
+		}
 	}
 }

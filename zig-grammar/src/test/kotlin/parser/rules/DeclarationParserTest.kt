@@ -162,7 +162,7 @@ class DeclarationParserTest {
 
 		@Test
 		fun `wraps a single stray token before semicolon and keeps parsing`() {
-			val source = "const x = 5 + ;"
+			val source = "const x = 5 , ;"
 			val stream = assertTree(
 				source = source,
 				expectedTree = """
@@ -174,14 +174,14 @@ class DeclarationParserTest {
 					    LiteralExpression
 					      IntegerLiteral "5"
 					    UnexpectedTokens
-					      Plus "+"
+					      Comma ","
 					    Semicolon ";"
 				""",
 			)
 			assertSingleDiagnostic(
 				stream = stream,
-				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Plus),
-				startOffset = source.indexOf('+'),
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Comma),
+				startOffset = source.indexOf(','),
 				width = 1,
 			)
 		}
