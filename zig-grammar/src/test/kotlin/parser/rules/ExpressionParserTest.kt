@@ -2014,7 +2014,6 @@ class ExpressionParserTest {
 					  LeftBrace "{"
 					  IdentifierExpression
 					    Identifier "x"
-					  Comma [synthetic]
 					  UnexpectedTokens
 					    Assign "="
 					    IntegerLiteral "1"
@@ -2023,8 +2022,9 @@ class ExpressionParserTest {
 			)
 			assertSingleDiagnostic(
 				stream = missingLeadingDot,
-				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Comma),
-				startOffset = "Point{ x".length,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Assign),
+				startOffset = "Point{ x ".length,
+				width = "= 1".length,
 			)
 		}
 	}

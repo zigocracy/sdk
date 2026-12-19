@@ -93,7 +93,22 @@ private fun ParserState.parseUnaryExpression() {
 			parseUnaryExpression()
 		}
 	} else {
-		parseTypeOrInitializer()
+		parsePrimaryExpression()
+	}
+}
+
+private fun ParserState.parsePrimaryExpression() {
+	when (current()) {
+		TokenKind.LeftBrace -> parseBlock()
+
+		TokenKind.ReturnKeyword -> node(NodeKind.ReturnExpression) {
+			bump() // 'return'
+			if (current() in EXPRESSION_START) {
+				parseExpression()
+			}
+		}
+
+		else -> parseTypeOrInitializer()
 	}
 }
 
@@ -121,7 +136,7 @@ private fun ParserState.parseInitListBody() {
 				parseExpression()
 			}
 		}
-		eatOrExpectComma()
+		eatOrExpectComma(EXPRESSION_START)
 	}
 	expect(TokenKind.RightBrace)
 }
@@ -235,7 +250,7 @@ private fun ParserState.parseErrorUnionExpression() {
 
 private fun ParserState.parsePostfixExpression() {
 	val mark = start()
-	parsePrimaryExpression()
+	parsePrimaryTypeExpression()
 
 	while (true) {
 		when (current()) {
@@ -299,12 +314,12 @@ private fun ParserState.parseArgumentList() = node(NodeKind.ArgumentList) {
 			withBarrier(COMMA) {
 				parseExpression()
 			}
-			eatOrExpectComma()
+			eatOrExpectComma(EXPRESSION_START)
 		}
 	}
 }
 
-private fun ParserState.parsePrimaryExpression() {
+private fun ParserState.parsePrimaryTypeExpression() {
 	when (current()) {
 		TokenKind.Identifier, TokenKind.BlankIdentifier -> node(NodeKind.IdentifierExpression) {
 			bump()
@@ -325,14 +340,7 @@ private fun ParserState.parsePrimaryExpression() {
 
 		TokenKind.LeftParen -> parseGroupedExpression()
 
-		TokenKind.LeftBrace -> parseBlock()
-
-		TokenKind.ReturnKeyword -> node(NodeKind.ReturnExpression) {
-			bump() // 'return'
-			if (current() in EXPRESSION_START) {
-				parseExpression()
-			}
-		}
+		TokenKind.FnKeyword -> parseFnType()
 
 		TokenKind.Dot -> {
 			if (peek(1) == TokenKind.LeftBrace) {

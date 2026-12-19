@@ -58,6 +58,30 @@ internal fun ParserState.parseAddrSpace() = node(NodeKind.AddrSpace) {
 }
 
 /**
+ * Parses a link-section clause (`linksection(expr)`).
+ */
+internal fun ParserState.parseLinkSection() = node(NodeKind.LinkSection) {
+	bump() // 'linksection'
+	inParentheses {
+		withBarrier(RIGHT_PAREN) {
+			parseExpression()
+		}
+	}
+}
+
+/**
+ * Parses a calling-convention clause (`callconv(expr)`).
+ */
+internal fun ParserState.parseCallConv() = node(NodeKind.CallConv) {
+	bump() // 'callconv'
+	inParentheses {
+		withBarrier(RIGHT_PAREN) {
+			parseExpression()
+		}
+	}
+}
+
+/**
  * Parses [block] inside `(...)`, emitting synthetic `(` and `)` without running [block] if the
  * opening parenthesis is missing.
  */
@@ -73,10 +97,10 @@ internal inline fun ParserState.inParentheses(block: () -> Unit) {
 
 /**
  * Consumes a separating `,` in a comma-separated list, or inserts a synthetic `,` when another
- * element follows before EOF or an active barrier.
+ * element in [elementStart] immediately follows without a separator.
  */
-internal fun ParserState.eatOrExpectComma() {
-	if (!eat(TokenKind.Comma) && !atEnd() && current() !in activeBarriers) {
+internal fun ParserState.eatOrExpectComma(elementStart: TokenSet) {
+	if (!eat(TokenKind.Comma) && current() in elementStart) {
 		expect(TokenKind.Comma)
 	}
 }

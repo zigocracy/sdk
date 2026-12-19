@@ -185,6 +185,7 @@ enum class NodeKind : SyntaxKind {
 
 	// region Declarations
 	VarDeclaration,
+	FnDeclaration,
 	PlaceholderDeclaration,
 	// endregion
 
@@ -215,14 +216,19 @@ enum class NodeKind : SyntaxKind {
 	PointerType,
 	ArrayType,
 	AnyframeType,
+	FnType,
 	// endregion
 
 	// region Clauses
 	Payload,
 	ArgumentList,
+	ParameterList,
+	Parameter,
 	FieldInitializer,
 	Alignment,
 	AddrSpace,
+	LinkSection,
+	CallConv,
 	// endregion
 
 	// region Statements

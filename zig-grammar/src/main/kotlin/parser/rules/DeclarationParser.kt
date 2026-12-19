@@ -8,8 +8,18 @@ import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
 private val VAR_NAME_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.Assign, TokenKind.Semicolon)
-private val VAR_TYPE_BARRIER = TokenSet.of(TokenKind.Assign, TokenKind.Semicolon)
+private val VAR_TYPE_BARRIER = TokenSet.of(
+	TokenKind.AlignKeyword,
+	TokenKind.AddrspaceKeyword,
+	TokenKind.LinksectionKeyword,
+	TokenKind.Assign,
+	TokenKind.Semicolon,
+)
 private val VAR_INIT_BARRIER = TokenSet.of(TokenKind.Semicolon)
+private val FN_SIGNATURE_BARRIER = TokenSet.of(TokenKind.LeftBrace, TokenKind.Semicolon)
+private val FN_NAME_BARRIER = TokenSet.of(TokenKind.LeftParen, TokenKind.LeftBrace, TokenKind.Semicolon)
+private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
+private val COMMA = TokenSet.of(TokenKind.Comma)
 
 /**
  * Parses container-level doc comments and member declarations up to [stop] (or EOF).
@@ -33,7 +43,7 @@ private fun ParserState.parseContainerMember() {
 		bump()
 	}
 
-	while (current() in VAR_DECL_MODIFIERS) {
+	while (current() in DECL_MODIFIERS) {
 		val modifier = bump()
 		if (modifier == TokenKind.ExternKeyword) {
 			eat(TokenKind.StringLiteral)
@@ -42,6 +52,7 @@ private fun ParserState.parseContainerMember() {
 
 	when (current()) {
 		TokenKind.ConstKeyword, TokenKind.VarKeyword -> finishVarDeclaration(mark)
+		TokenKind.FnKeyword -> finishFnDeclaration(mark)
 		else -> {
 			reportError(DiagnosticCode.ParserError.ExpectedDeclaration)
 			finish(mark, NodeKind.PlaceholderDeclaration)
@@ -57,6 +68,13 @@ internal fun ParserState.parseLocalVarDeclaration() {
 	finishVarDeclaration(mark)
 }
 
+/**
+ * Parses a function prototype in type expression position (`fn (Params) ReturnType`).
+ */
+internal fun ParserState.parseFnType() = node(NodeKind.FnType) {
+	parseFnProtoTail(requireName = false)
+}
+
 private fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark) {
 	bump() // 'const' or 'var'
 
@@ -70,6 +88,15 @@ private fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark
 		}
 	}
 
+	while (true) {
+		when (current()) {
+			TokenKind.AlignKeyword -> parseAlignment()
+			TokenKind.AddrspaceKeyword -> parseAddrSpace()
+			TokenKind.LinksectionKeyword -> parseLinkSection()
+			else -> break
+		}
+	}
+
 	if (eat(TokenKind.Assign)) {
 		withBarrier(VAR_INIT_BARRIER) {
 			parseExpression()
@@ -78,4 +105,80 @@ private fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark
 
 	expect(TokenKind.Semicolon)
 	finish(mark, NodeKind.VarDeclaration)
+}
+
+private fun ParserState.finishFnDeclaration(mark: SyntaxStreamBuilder.StartMark) {
+	withBarrier(FN_SIGNATURE_BARRIER) {
+		parseFnProtoTail(requireName = true)
+	}
+
+	if (current() == TokenKind.LeftBrace) {
+		parseBlock()
+	} else {
+		expect(TokenKind.Semicolon)
+	}
+
+	finish(mark, NodeKind.FnDeclaration)
+}
+
+private fun ParserState.parseFnProtoTail(requireName: Boolean) {
+	bump() // 'fn'
+
+	if (requireName) {
+		withBarrier(FN_NAME_BARRIER) {
+			expect(TokenKind.Identifier)
+		}
+	} else {
+		eat(TokenKind.Identifier)
+	}
+
+	parseParameterList()
+
+	while (true) {
+		when (current()) {
+			TokenKind.AlignKeyword -> parseAlignment()
+			TokenKind.AddrspaceKeyword -> parseAddrSpace()
+			TokenKind.LinksectionKeyword -> parseLinkSection()
+			TokenKind.CallconvKeyword -> parseCallConv()
+			else -> break
+		}
+	}
+
+	eat(TokenKind.ExclamationMark)
+	parseTypeExpression()
+}
+
+private fun ParserState.parseParameterList() = node(NodeKind.ParameterList) {
+	inParentheses {
+		repeatUntil(stop = RIGHT_PAREN, syncOn = PARAM_START) {
+			if (current() !in PARAM_START) return@repeatUntil
+			withBarrier(COMMA) {
+				parseParameter()
+			}
+			eatOrExpectComma(PARAM_START)
+		}
+	}
+}
+
+private fun ParserState.parseParameter() = node(NodeKind.Parameter) {
+	if (eat(TokenKind.Ellipsis)) return@node
+
+	while (current() == TokenKind.DocComment) {
+		bump()
+	}
+
+	while (current() == TokenKind.NoaliasKeyword || current() == TokenKind.ComptimeKeyword) {
+		bump()
+	}
+
+	if ((current() == TokenKind.Identifier || current() == TokenKind.BlankIdentifier) &&
+		peek(1) == TokenKind.Colon
+	) {
+		bump() // parameter name
+		bump() // ':'
+	}
+
+	if (!eat(TokenKind.AnytypeKeyword)) {
+		parseTypeExpression()
+	}
 }
