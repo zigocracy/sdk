@@ -206,6 +206,7 @@ enum class NodeKind : SyntaxKind {
 	BuiltinCallExpression,
 	ErrorUnionExpression,
 	InitializerExpression,
+	ReturnExpression,
 	PlaceholderExpression,
 	// endregion
 
@@ -225,6 +226,8 @@ enum class NodeKind : SyntaxKind {
 	// endregion
 
 	// region Statements
+	Block,
+	ExpressionStatement,
 	PlaceholderStatement,
 	// endregion
 

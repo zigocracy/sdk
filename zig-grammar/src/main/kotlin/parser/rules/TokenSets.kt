@@ -45,4 +45,13 @@ internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.Asterisk,
 	TokenKind.Repeat,
 	TokenKind.LeftBracket,
+	TokenKind.LeftBrace,
+	TokenKind.ReturnKeyword,
 ) + PREFIX_EXPR_OPS
+
+internal val STATEMENT_SYNC: TokenSet = TokenSet.of(
+	TokenKind.ConstKeyword,
+	TokenKind.VarKeyword,
+	TokenKind.ReturnKeyword,
+	TokenKind.LeftBrace,
+)

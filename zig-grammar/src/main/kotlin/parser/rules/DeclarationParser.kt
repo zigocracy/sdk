@@ -49,6 +49,14 @@ private fun ParserState.parseContainerMember() {
 	}
 }
 
+/**
+ * Parses a block-local `const` or `var` declaration.
+ */
+internal fun ParserState.parseLocalVarDeclaration() {
+	val mark = start()
+	finishVarDeclaration(mark)
+}
+
 private fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark) {
 	bump() // 'const' or 'var'
 

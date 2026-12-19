@@ -382,6 +382,15 @@ private fun ParserState.parsePrimaryExpression() {
 
 		TokenKind.LeftParen -> parseGroupedExpression()
 
+		TokenKind.LeftBrace -> parseBlock()
+
+		TokenKind.ReturnKeyword -> node(NodeKind.ReturnExpression) {
+			bump() // 'return'
+			if (current() in EXPRESSION_START) {
+				parseExpression()
+			}
+		}
+
 		TokenKind.Dot -> {
 			if (peek(1) == TokenKind.LeftBrace) {
 				node(NodeKind.InitializerExpression) {
