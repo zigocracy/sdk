@@ -69,5 +69,8 @@ sealed interface DiagnosticCode {
 		data class MismatchedBinaryOperatorWhitespace(val operator: TokenKind) : ParserError
 
 		data object InvalidLogicalAnd : ParserError
+
+		@JvmRecord
+		data class CompoundDestructuringAssignment(val operator: TokenKind) : ParserError
 	}
 }

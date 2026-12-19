@@ -144,6 +144,11 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			message = "Zig uses keyword `and` instead of operator `&&`",
 			help = "Replace `&&` with `and`, for example `a and b`.",
 		)
+
+		is DiagnosticCode.ParserError.CompoundDestructuringAssignment -> DiagnosticPresentation(
+			message = "Destructuring cannot use ${describeToken(code.operator)}",
+			help = "Use `=` for destructuring, or update each variable in a separate assignment.",
+		)
 		// endregion
 	}
 

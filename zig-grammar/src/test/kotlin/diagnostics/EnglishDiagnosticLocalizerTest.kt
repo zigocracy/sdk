@@ -123,6 +123,16 @@ class EnglishDiagnosticLocalizerTest {
 			assertEquals("Zig uses keyword `and` instead of operator `&&`", logicalAnd.message)
 			assertNull(logicalAnd.note)
 			assertEquals("Replace `&&` with `and`, for example `a and b`.", logicalAnd.help)
+
+			val compoundDestructure = EnglishDiagnosticLocalizer.localize(
+				DiagnosticCode.ParserError.CompoundDestructuringAssignment(TokenKind.PlusAssign)
+			)
+			assertEquals("Destructuring cannot use assignment operator `+=`", compoundDestructure.message)
+			assertNull(compoundDestructure.note)
+			assertEquals(
+				"Use `=` for destructuring, or update each variable in a separate assignment.",
+				compoundDestructure.help,
+			)
 		}
 	}
 }

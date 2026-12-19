@@ -401,6 +401,268 @@ class StatementParserTest {
 	}
 
 	@Nested
+	inner class Destructuring {
+
+		@Test
+		fun `parses destructuring into existing lvalues`() {
+			val source = "{ a, b = .{ b, a }; }"
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      IdentifierExpression
+					        Identifier "a"
+					      Comma ","
+					      IdentifierExpression
+					        Identifier "b"
+					      Assign "="
+					      InitializerExpression
+					        Dot "."
+					        LeftBrace "{"
+					        IdentifierExpression
+					          Identifier "b"
+					        Comma ","
+					        IdentifierExpression
+					          Identifier "a"
+					        RightBrace "}"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses destructuring with typed and aligned var bindings`() {
+			val source = "{ const a, var b: u32 align(4) = tuple; }"
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      VarBinding
+					        ConstKeyword "const"
+					        Identifier "a"
+					      Comma ","
+					      VarBinding
+					        VarKeyword "var"
+					        Identifier "b"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "u32"
+					        Alignment
+					          AlignKeyword "align"
+					          LeftParen "("
+					          LiteralExpression
+					            IntegerLiteral "4"
+					          RightParen ")"
+					      Assign "="
+					      IdentifierExpression
+					        Identifier "tuple"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses mixed var bindings, expressions, and blank targets in both orders`() {
+			val source = """
+				{
+				    const a, b, _ = first();
+				    x, var y: i32 = second();
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      VarBinding
+					        ConstKeyword "const"
+					        Identifier "a"
+					      Comma ","
+					      IdentifierExpression
+					        Identifier "b"
+					      Comma ","
+					      IdentifierExpression
+					        BlankIdentifier "_"
+					      Assign "="
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "first"
+					        ArgumentList
+					          LeftParen "("
+					          RightParen ")"
+					    Semicolon ";"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      IdentifierExpression
+					        Identifier "x"
+					      Comma ","
+					      VarBinding
+					        VarKeyword "var"
+					        Identifier "y"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "i32"
+					      Assign "="
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "second"
+					        ArgumentList
+					          LeftParen "("
+					          RightParen ")"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `recovers when a destructuring target or right-hand side is missing`() {
+			val missingTarget = assertExprTree(
+				source = "{ a, = .{ 1, 2 }; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      IdentifierExpression
+					        Identifier "a"
+					      Comma ","
+					      PlaceholderExpression
+					      Assign "="
+					      InitializerExpression
+					        Dot "."
+					        LeftBrace "{"
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        Comma ","
+					        LiteralExpression
+					          IntegerLiteral "2"
+					        RightBrace "}"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingTarget,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ a,".length,
+			)
+
+			val missingBindingName = assertExprTree(
+				source = "{ const , var b = tuple; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      VarBinding
+					        ConstKeyword "const"
+					        Identifier [synthetic]
+					      Comma ","
+					      VarBinding
+					        VarKeyword "var"
+					        Identifier "b"
+					      Assign "="
+					      IdentifierExpression
+					        Identifier "tuple"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingBindingName,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = "{ const".length,
+			)
+
+			val missingRhs = assertExprTree(
+				source = "{ a, b = ; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      IdentifierExpression
+					        Identifier "a"
+					      Comma ","
+					      IdentifierExpression
+					        Identifier "b"
+					      Assign "="
+					      PlaceholderExpression
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingRhs,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ a, b =".length,
+			)
+		}
+
+		@Test
+		fun `reports compound destructuring diagnostic and keeps right-hand side`() {
+			val source = """
+				{
+				    a, b += .{ 1, 2 };
+				    return a;
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      IdentifierExpression
+					        Identifier "a"
+					      Comma ","
+					      IdentifierExpression
+					        Identifier "b"
+					      PlusAssign "+="
+					      InitializerExpression
+					        Dot "."
+					        LeftBrace "{"
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        Comma ","
+					        LiteralExpression
+					          IntegerLiteral "2"
+					        RightBrace "}"
+					    Semicolon ";"
+					  ExpressionStatement
+					    ReturnExpression
+					      ReturnKeyword "return"
+					      IdentifierExpression
+					        Identifier "a"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.CompoundDestructuringAssignment(TokenKind.PlusAssign),
+				startOffset = source.indexOf("+="),
+				width = "+=".length,
+			)
+		}
+	}
+
+	@Nested
 	inner class BlockRecovery {
 
 		@Test

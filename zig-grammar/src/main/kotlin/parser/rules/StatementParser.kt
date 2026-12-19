@@ -1,12 +1,15 @@
 package com.zigocracy.sdk.zig.parser.rules
 
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.parser.ParserState
 import com.zigocracy.sdk.zig.parser.TokenSet
 import com.zigocracy.sdk.zig.syntax.NodeKind
+import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
 private val BLOCK_END = TokenSet.of(TokenKind.RightBrace)
 private val SEMICOLON = TokenSet.of(TokenKind.Semicolon)
+private val ASSIGN_LHS_BARRIER = ASSIGN_OPS + TokenSet.of(TokenKind.Comma)
 
 /**
  * Parses a brace-delimited block of statements (`{ Statement* }`).
@@ -19,25 +22,13 @@ internal fun ParserState.parseBlock() = node(NodeKind.Block) {
 	expect(TokenKind.RightBrace)
 }
 
-private fun ParserState.parseAssignExpression() {
-	val mark = start()
-	withBarrier(ASSIGN_OPS) {
-		parseExpression()
-	}
-	if (current() in ASSIGN_OPS) {
-		bump()
-		parseExpression()
-		finish(mark, NodeKind.Assignment)
-	}
-}
-
 private fun ParserState.parseBlockStatement() {
 	when (current()) {
-		TokenKind.ConstKeyword, TokenKind.VarKeyword -> parseLocalVarDeclaration()
+		TokenKind.ConstKeyword, TokenKind.VarKeyword -> parseVarDeclOrDestructuring()
 		TokenKind.LeftBrace -> parseBlock()
 		in EXPRESSION_START -> node(NodeKind.ExpressionStatement) {
 			withBarrier(SEMICOLON) {
-				parseAssignExpression()
+				parseAssignExpression(allowVarBindings = true)
 			}
 			expect(TokenKind.Semicolon)
 		}
@@ -45,3 +36,72 @@ private fun ParserState.parseBlockStatement() {
 		else -> return
 	}
 }
+
+private fun ParserState.parseAssignExpression(allowVarBindings: Boolean = false) {
+	val mark = start()
+	withBarrier(ASSIGN_LHS_BARRIER) {
+		parseExpression()
+	}
+	when (current()) {
+		TokenKind.Comma -> finishDestructuring(mark, allowVarBindings)
+		in ASSIGN_OPS -> {
+			bump()
+			parseExpression()
+			finish(mark, NodeKind.Assignment)
+		}
+
+		else -> Unit
+	}
+}
+
+private fun ParserState.parseVarDeclOrDestructuring() {
+	val mark = start()
+	parseVarHeader()
+	if (current() == TokenKind.Comma) {
+		finish(mark, NodeKind.VarBinding)
+		withBarrier(SEMICOLON) {
+			finishDestructuring(mark, allowVarBindings = true)
+		}
+		expect(TokenKind.Semicolon)
+		finish(mark, NodeKind.ExpressionStatement)
+	} else {
+		finishVarDeclaration(mark)
+	}
+}
+
+private fun ParserState.finishDestructuring(
+	mark: SyntaxStreamBuilder.StartMark,
+	allowVarBindings: Boolean,
+) {
+	while (eat(TokenKind.Comma)) {
+		withBarrier(ASSIGN_LHS_BARRIER) {
+			parseDestructuringTarget(allowVarBindings)
+		}
+	}
+	expectDestructuringAssign()
+	parseExpression()
+	finish(mark, NodeKind.DestructuringAssignment)
+}
+
+private fun ParserState.parseDestructuringTarget(allowVarBindings: Boolean) {
+	if (allowVarBindings && isVarBindingStart()) {
+		node(NodeKind.VarBinding) {
+			parseVarHeader()
+		}
+	} else {
+		parseExpression()
+	}
+}
+
+private fun ParserState.expectDestructuringAssign() {
+	val op = current()
+	if (op != null && op in COMPOUND_ASSIGN_OPS) {
+		reportErrorAtCurrent(DiagnosticCode.ParserError.CompoundDestructuringAssignment(op))
+		bump()
+	} else {
+		expect(TokenKind.Assign)
+	}
+}
+
+private fun ParserState.isVarBindingStart(): Boolean =
+	current() == TokenKind.ConstKeyword || current() == TokenKind.VarKeyword

@@ -225,6 +225,7 @@ enum class NodeKind : SyntaxKind {
 	ParameterList,
 	Parameter,
 	FieldInitializer,
+	VarBinding,
 	Alignment,
 	AddrSpace,
 	LinkSection,
@@ -234,6 +235,7 @@ enum class NodeKind : SyntaxKind {
 	// region Statements
 	Block,
 	Assignment,
+	DestructuringAssignment,
 	ExpressionStatement,
 	PlaceholderStatement,
 	// endregion

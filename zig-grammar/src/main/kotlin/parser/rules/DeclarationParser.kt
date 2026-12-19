@@ -7,11 +7,17 @@ import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
-private val VAR_NAME_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.Assign, TokenKind.Semicolon)
+private val VAR_NAME_BARRIER = TokenSet.of(
+	TokenKind.Colon,
+	TokenKind.Comma,
+	TokenKind.Assign,
+	TokenKind.Semicolon,
+)
 private val VAR_TYPE_BARRIER = TokenSet.of(
 	TokenKind.AlignKeyword,
 	TokenKind.AddrspaceKeyword,
 	TokenKind.LinksectionKeyword,
+	TokenKind.Comma,
 	TokenKind.Assign,
 	TokenKind.Semicolon,
 )
@@ -51,7 +57,10 @@ private fun ParserState.parseContainerMember() {
 	}
 
 	when (current()) {
-		TokenKind.ConstKeyword, TokenKind.VarKeyword -> finishVarDeclaration(mark)
+		TokenKind.ConstKeyword, TokenKind.VarKeyword -> {
+			parseVarHeader()
+			finishVarDeclaration(mark)
+		}
 		TokenKind.FnKeyword -> finishFnDeclaration(mark)
 		else -> {
 			reportError(DiagnosticCode.ParserError.ExpectedDeclaration)
@@ -61,21 +70,10 @@ private fun ParserState.parseContainerMember() {
 }
 
 /**
- * Parses a block-local `const` or `var` declaration.
+ * Parses a variable declaration header (`const`/`var name [: Type] [clauses]`) without an
+ * initializer or trailing semicolon.
  */
-internal fun ParserState.parseLocalVarDeclaration() {
-	val mark = start()
-	finishVarDeclaration(mark)
-}
-
-/**
- * Parses a function prototype in type expression position (`fn (Params) ReturnType`).
- */
-internal fun ParserState.parseFnType() = node(NodeKind.FnType) {
-	parseFnProtoTail(requireName = false)
-}
-
-private fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark) {
+internal fun ParserState.parseVarHeader() {
 	bump() // 'const' or 'var'
 
 	withBarrier(VAR_NAME_BARRIER) {
@@ -96,7 +94,12 @@ private fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark
 			else -> break
 		}
 	}
+}
 
+/**
+ * Finishes a `VarDeclaration` after [parseVarHeader] has parsed its header.
+ */
+internal fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark) {
 	if (eat(TokenKind.Assign)) {
 		withBarrier(VAR_INIT_BARRIER) {
 			parseExpression()
@@ -107,9 +110,16 @@ private fun ParserState.finishVarDeclaration(mark: SyntaxStreamBuilder.StartMark
 	finish(mark, NodeKind.VarDeclaration)
 }
 
+/**
+ * Parses a function signature in type expression position (`fn (Params) ReturnType`).
+ */
+internal fun ParserState.parseFnType() = node(NodeKind.FnType) {
+	parseFnSignature(requireName = false)
+}
+
 private fun ParserState.finishFnDeclaration(mark: SyntaxStreamBuilder.StartMark) {
 	withBarrier(FN_SIGNATURE_BARRIER) {
-		parseFnProtoTail(requireName = true)
+		parseFnSignature(requireName = true)
 	}
 
 	if (current() == TokenKind.LeftBrace) {
@@ -121,7 +131,7 @@ private fun ParserState.finishFnDeclaration(mark: SyntaxStreamBuilder.StartMark)
 	finish(mark, NodeKind.FnDeclaration)
 }
 
-private fun ParserState.parseFnProtoTail(requireName: Boolean) {
+private fun ParserState.parseFnSignature(requireName: Boolean) {
 	bump() // 'fn'
 
 	if (requireName) {

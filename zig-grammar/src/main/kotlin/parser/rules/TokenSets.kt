@@ -59,8 +59,7 @@ internal val PARAM_START: TokenSet = TokenSet.of(
 	TokenKind.Ellipsis,
 ) + EXPRESSION_START
 
-internal val ASSIGN_OPS: TokenSet = TokenSet.of(
-	TokenKind.Assign,
+internal val COMPOUND_ASSIGN_OPS: TokenSet = TokenSet.of(
 	TokenKind.PlusAssign,
 	TokenKind.MinusAssign,
 	TokenKind.AsteriskAssign,
@@ -79,6 +78,8 @@ internal val ASSIGN_OPS: TokenSet = TokenSet.of(
 	TokenKind.AsteriskSaturateAssign,
 	TokenKind.ShlSaturateAssign,
 )
+
+internal val ASSIGN_OPS: TokenSet = TokenSet.of(TokenKind.Assign) + COMPOUND_ASSIGN_OPS
 
 internal val STATEMENT_SYNC: TokenSet = TokenSet.of(
 	TokenKind.ConstKeyword,
