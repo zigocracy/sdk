@@ -69,8 +69,8 @@ import com.zigocracy.sdk.zig.text.TextStream
  *     parseDeclaration(state)
  * }
  * ```
- * Inside the block, recovery operations (such as [expect]) never consume a protected token —
- * they leave it untouched for the outer rule.
+ * Inside the block, recovery operations (such as [expect] and [repeatUntil]) never consume a
+ * protected token — they leave it untouched for the outer rule.
  *
  * If an inner rule calls [withBarrier] again (for example, adding `)` around a grouped
  * expression), both sets stay protected until the inner block returns, when `)` is removed
@@ -105,12 +105,16 @@ import com.zigocracy.sdk.zig.text.TextStream
  *   to record an empty placeholder node and report the error.
  * - **A custom syntax check:** call [reportError] directly when the tokens themselves are
  *   already handled (for example, reporting `&&` where Zig uses `and`).
+ * - **A repeating list or block:** call [repeatUntil] to keep making progress and group
+ *   unexpected tokens.
  */
 internal class ParserState(private val stream: TextStream) {
 	private val builder = SyntaxStreamBuilder()
 	private val buffer = ArrayDeque<TokenResult>()
 	private var lastTokenEndOffset: CodeUnits = 0
 	private var recovering: Boolean = false
+	internal var consumedTokens: Int = 0
+		private set
 	internal var activeBarriers: TokenSet = TokenSet.EMPTY
 
 	// region Nodes
@@ -198,9 +202,7 @@ internal class ParserState(private val stream: TextStream) {
 	 * @return The consumed token kind, or `null` at EOF.
 	 */
 	fun bump(): TokenKind? {
-		skipLayoutTrivia()
-		val next = nextRaw() ?: return null
-		builder.addToken(next.event.kind, next.event.width, next.diagnostics)
+		val next = consumeNextToken() ?: return null
 		lastTokenEndOffset = builder.currentOffset
 		recovering = false
 		return next.event.kind
@@ -255,8 +257,7 @@ internal class ParserState(private val stream: TextStream) {
 		if (offending != null && peek(1) == kind && offending !in activeBarriers) {
 			val mark = start()
 			val errorStart = builder.currentOffset
-			val skipped = nextRaw()!!
-			builder.addToken(skipped.event.kind, skipped.event.width, skipped.diagnostics)
+			val skipped = consumeNextToken()!!
 			finish(mark, NodeKind.UnexpectedTokens)
 			reportError(
 				code = DiagnosticCode.ParserError.UnexpectedToken(offending),
@@ -297,7 +298,81 @@ internal class ParserState(private val stream: TextStream) {
 		reportError(error)
 	}
 
+	/**
+	 * Repeatedly runs [parseElement] until EOF, a token in [stop], or an outer recovery barrier.
+	 *
+	 * If an iteration consumes no tokens, consecutive unexpected tokens are wrapped in a single
+	 * [NodeKind.UnexpectedTokens] node and [DiagnosticCode.ParserError.UnexpectedToken] is
+	 * reported. Wrapping stops at [stop], [syncOn], or an outer barrier, keeping nested bracket
+	 * pairs (`()`, `[]`, `{}`) intact.
+	 *
+	 * ```kotlin
+	 * state.repeatUntil(
+	 *     stop = TokenSet.of(TokenKind.RightBrace),
+	 *     syncOn = BLOCK_STATEMENT_START,
+	 * ) {
+	 *     parseStatement(state)
+	 * }
+	 * ```
+	 */
+	inline fun repeatUntil(
+		stop: TokenSet,
+		syncOn: TokenSet = TokenSet.EMPTY,
+		parseElement: () -> Unit,
+	) {
+		val outerBarriers = activeBarriers
+		withBarrier(stop + syncOn) {
+			while (!atEnd() && current() !in stop) {
+				val beforeCount = consumedTokens
+				parseElement()
+				if (consumedTokens == beforeCount) {
+					if (atEnd() || current() in stop || current() in outerBarriers) break
+					wrapUnexpectedTokens(stop + syncOn + outerBarriers)
+				}
+			}
+		}
+	}
+
+	internal fun wrapUnexpectedTokens(recoveryStop: TokenSet) {
+		val firstKind = current() ?: return
+		val mark = start()
+		val errorStart = builder.currentOffset
+		var lastUnexpectedEnd = errorStart
+		var bracketDepth = 0
+
+		while (true) {
+			val kind = current() ?: break
+			if (bracketDepth == 0 && kind in recoveryStop) break
+
+			val token = consumeNextToken() ?: break
+			lastUnexpectedEnd = builder.currentOffset
+
+			when (token.event.kind) {
+				TokenKind.LeftParen, TokenKind.LeftBrace, TokenKind.LeftBracket -> bracketDepth++
+				TokenKind.RightParen, TokenKind.RightBrace, TokenKind.RightBracket -> {
+					if (bracketDepth > 0) bracketDepth--
+				}
+				else -> {}
+			}
+		}
+
+		finish(mark, NodeKind.UnexpectedTokens)
+		reportError(
+			code = DiagnosticCode.ParserError.UnexpectedToken(firstKind),
+			startOffset = errorStart,
+			width = lastUnexpectedEnd - errorStart,
+		)
+	}
+
 	// endregion
+
+	private fun consumeNextToken(): TokenResult? {
+		skipLayoutTrivia()
+		val next = nextRaw() ?: return null
+		builder.addToken(next.event.kind, next.event.width, next.diagnostics)
+		consumedTokens++
+		return next
+	}
 
 	private fun skipLayoutTrivia() {
 		while (true) {

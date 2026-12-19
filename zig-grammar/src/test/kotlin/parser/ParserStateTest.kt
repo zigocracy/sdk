@@ -470,4 +470,123 @@ class ParserStateTest {
 			)
 		}
 	}
+
+	@Nested
+	inner class ListRecovery {
+
+		@Test
+		fun `repeatUntil groups consecutive unexpected tokens into one node and resumes on syncOn`() {
+			val source = "@ # $ const y;"
+			val state = stateOf(source)
+			val memberStart = TokenSet.of(TokenKind.ConstKeyword)
+
+			val root = state.startRoot()
+			state.repeatUntil(stop = TokenSet.EMPTY, syncOn = memberStart) {
+				if (state.current() == TokenKind.ConstKeyword) {
+					val decl = state.start()
+					state.bump() // const
+					state.expect(TokenKind.Identifier)
+					state.expect(TokenKind.Semicolon)
+					state.finish(decl, NodeKind.VarDeclaration)
+				}
+			}
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(1, stream.events.count { it is NodeEvent && it.kind == NodeKind.UnexpectedTokens })
+			assertEquals(1, stream.events.count { it is NodeEvent && it.kind == NodeKind.VarDeclaration })
+
+			assertEquals(1, stream.diagnostics.size)
+			val diagnostic = stream.diagnostics.single()
+			assertEquals(DiagnosticCode.ParserError.UnexpectedToken(TokenKind.UnrecognizedToken), diagnostic.code)
+			assertEquals(0, diagnostic.startOffset)
+			assertEquals("@ # $".length, diagnostic.width)
+		}
+
+		@Test
+		fun `repeatUntil exits without consuming tokens owned by an outer barrier`() {
+			val source = "{ const a; pub }"
+			val state = stateOf(source)
+			val outerDeclStart = TokenSet.of(TokenKind.PubKeyword)
+			val stmtStart = TokenSet.of(TokenKind.ConstKeyword)
+
+			val root = state.startRoot()
+			state.withBarrier(outerDeclStart) {
+				state.expect(TokenKind.LeftBrace)
+				state.repeatUntil(stop = TokenSet.of(TokenKind.RightBrace), syncOn = stmtStart) {
+					if (state.current() == TokenKind.ConstKeyword) {
+						val decl = state.start()
+						state.bump() // const
+						state.expect(TokenKind.Identifier)
+						state.expect(TokenKind.Semicolon)
+						state.finish(decl, NodeKind.VarDeclaration)
+					}
+				}
+				state.expect(TokenKind.RightBrace)
+			}
+
+			// 'pub' belongs to the outer barrier and must remain available to the caller
+			assertEquals(TokenKind.PubKeyword, state.current())
+			while (!state.atEnd()) state.bump()
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertFalse(stream.events.any { it is NodeEvent && it.kind == NodeKind.UnexpectedTokens })
+			assertEquals(1, stream.diagnostics.size)
+			assertEquals(
+				DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightBrace),
+				stream.diagnostics.single().code
+			)
+		}
+
+		@Test
+		fun `repeatUntil keeps balanced nested brackets together while skipping unexpected tokens`() {
+			val source = "(1, 2) const y;"
+			val state = stateOf(source)
+			val memberStart = TokenSet.of(TokenKind.ConstKeyword)
+
+			val root = state.startRoot()
+			// RightParen is in stop, but the ')' closing '(1, 2)' must not stop the garbage skip early
+			state.repeatUntil(stop = TokenSet.of(TokenKind.RightParen), syncOn = memberStart) {
+				if (state.current() == TokenKind.ConstKeyword) {
+					val decl = state.start()
+					state.bump() // const
+					state.expect(TokenKind.Identifier)
+					state.expect(TokenKind.Semicolon)
+					state.finish(decl, NodeKind.VarDeclaration)
+				}
+			}
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(1, stream.events.count { it is NodeEvent && it.kind == NodeKind.UnexpectedTokens })
+			assertEquals(1, stream.events.count { it is NodeEvent && it.kind == NodeKind.VarDeclaration })
+			assertEquals(1, stream.diagnostics.size)
+			val diagnostic = stream.diagnostics.single()
+			assertEquals(DiagnosticCode.ParserError.UnexpectedToken(TokenKind.LeftParen), diagnostic.code)
+			assertEquals(0, diagnostic.startOffset)
+			assertEquals("(1, 2)".length, diagnostic.width)
+		}
+
+		@Test
+		fun `repeatUntil terminates even when parseElement consumes nothing`() {
+			val source = "foo bar"
+			val state = stateOf(source)
+
+			val root = state.startRoot()
+			state.repeatUntil(stop = TokenSet.EMPTY) {
+				// Deliberately consume nothing to verify guaranteed progress
+			}
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertTrue(state.atEnd())
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(1, stream.events.count { it is NodeEvent && it.kind == NodeKind.UnexpectedTokens })
+			assertEquals(1, stream.diagnostics.size)
+			assertEquals(
+				DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Identifier),
+				stream.diagnostics.single().code
+			)
+		}
+	}
 }
