@@ -210,7 +210,9 @@ enum class NodeKind : SyntaxKind {
 	ReturnExpression,
 	BreakExpression,
 	ContinueExpression,
+	ResumeExpression,
 	ComptimeExpression,
+	NosuspendExpression,
 	PlaceholderExpression,
 	// endregion
 
@@ -245,6 +247,7 @@ enum class NodeKind : SyntaxKind {
 	DestructuringAssignment,
 	DeferStatement,
 	ErrdeferStatement,
+	SuspendStatement,
 	ExpressionStatement,
 	PlaceholderStatement,
 	// endregion

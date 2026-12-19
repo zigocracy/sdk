@@ -21,6 +21,7 @@ internal val JUMP_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.ReturnKeyword,
 	TokenKind.BreakKeyword,
 	TokenKind.ContinueKeyword,
+	TokenKind.ResumeKeyword,
 )
 
 internal val CONTAINER_MEMBER_SYNC: TokenSet = TokenSet.of(
@@ -58,6 +59,7 @@ internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.LeftBrace,
 	TokenKind.FnKeyword,
 	TokenKind.ComptimeKeyword,
+	TokenKind.NosuspendKeyword,
 ) + PREFIX_EXPR_OPS + JUMP_KEYWORDS
 
 internal val PARAM_START: TokenSet = TokenSet.of(
@@ -95,7 +97,13 @@ internal val DEFER_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.ErrdeferKeyword,
 )
 
-internal val STATEMENT_SYNC: TokenSet = VAR_KEYWORDS + JUMP_KEYWORDS + DEFER_KEYWORDS + TokenSet.of(
-	TokenKind.LeftBrace,
+internal val BLOCK_MODIFIER_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.ComptimeKeyword,
+	TokenKind.NosuspendKeyword,
+	TokenKind.SuspendKeyword,
 )
+
+internal val STATEMENT_SYNC: TokenSet =
+	VAR_KEYWORDS + JUMP_KEYWORDS + DEFER_KEYWORDS + BLOCK_MODIFIER_KEYWORDS + TokenSet.of(
+		TokenKind.LeftBrace,
+	)

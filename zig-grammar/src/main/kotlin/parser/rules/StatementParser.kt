@@ -29,6 +29,8 @@ private fun ParserState.parseBlockStatement() {
 	when {
 		current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring()
 		current() == TokenKind.ComptimeKeyword -> parseComptimeStatement()
+		current() == TokenKind.NosuspendKeyword -> parseNosuspendStatement()
+		current() == TokenKind.SuspendKeyword -> parseSuspendStatement()
 		current() == TokenKind.DeferKeyword -> parseDeferStatement()
 		current() == TokenKind.ErrdeferKeyword -> parseErrdeferStatement()
 		isBlockStart() -> parseBlock()
@@ -56,6 +58,27 @@ private fun ParserState.parseComptimeStatement() {
 			finish(mark, NodeKind.ExpressionStatement)
 		}
 	}
+}
+
+private fun ParserState.parseNosuspendStatement() {
+	val mark = start()
+	bump() // 'nosuspend'
+	if (isBlockStart()) {
+		parseBlock()
+		finish(mark, NodeKind.NosuspendExpression)
+	} else {
+		withBarrier(SEMICOLON) {
+			parseAssignExpression()
+		}
+		finish(mark, NodeKind.NosuspendExpression)
+		expect(TokenKind.Semicolon)
+		finish(mark, NodeKind.ExpressionStatement)
+	}
+}
+
+private fun ParserState.parseSuspendStatement() = node(NodeKind.SuspendStatement) {
+	bump() // 'suspend'
+	parseBlockOrAssignStatement()
 }
 
 private fun ParserState.parseDeferStatement() = node(NodeKind.DeferStatement) {

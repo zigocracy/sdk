@@ -1602,6 +1602,319 @@ class StatementParserTest {
 	}
 
 	@Nested
+	inner class AsyncConstructs {
+
+		@Test
+		fun `parses suspend statements with expression, assignment, and block bodies`() {
+			val source = """
+				{
+				    suspend work();
+				    suspend state = 1;
+				    suspend {
+				        yield();
+				    }
+				    suspend blk: {
+				        break :blk;
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  SuspendStatement
+					    SuspendKeyword "suspend"
+					    CallExpression
+					      IdentifierExpression
+					        Identifier "work"
+					      ArgumentList
+					        LeftParen "("
+					        RightParen ")"
+					    Semicolon ";"
+					  SuspendStatement
+					    SuspendKeyword "suspend"
+					    Assignment
+					      IdentifierExpression
+					        Identifier "state"
+					      Assign "="
+					      LiteralExpression
+					        IntegerLiteral "1"
+					    Semicolon ";"
+					  SuspendStatement
+					    SuspendKeyword "suspend"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "yield"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  SuspendStatement
+					    SuspendKeyword "suspend"
+					    Block
+					      LabelDeclaration
+					        Identifier "blk"
+					        Colon ":"
+					      LeftBrace "{"
+					      ExpressionStatement
+					        BreakExpression
+					          BreakKeyword "break"
+					          LabelReference
+					            Colon ":"
+					            Identifier "blk"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses nosuspend blocks, statements, and value expressions`() {
+			val blockSource = """
+				{
+				    nosuspend {
+				        poll();
+				    }
+				    nosuspend blk: {
+				        break :blk;
+				    }
+				    nosuspend send();
+				    nosuspend ready = 1;
+				}
+			""".trimIndent()
+			val blockStream = assertExprTree(
+				source = blockSource,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  NosuspendExpression
+					    NosuspendKeyword "nosuspend"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "poll"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  NosuspendExpression
+					    NosuspendKeyword "nosuspend"
+					    Block
+					      LabelDeclaration
+					        Identifier "blk"
+					        Colon ":"
+					      LeftBrace "{"
+					      ExpressionStatement
+					        BreakExpression
+					          BreakKeyword "break"
+					          LabelReference
+					            Colon ":"
+					            Identifier "blk"
+					        Semicolon ";"
+					      RightBrace "}"
+					  ExpressionStatement
+					    NosuspendExpression
+					      NosuspendKeyword "nosuspend"
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "send"
+					        ArgumentList
+					          LeftParen "("
+					          RightParen ")"
+					    Semicolon ";"
+					  ExpressionStatement
+					    NosuspendExpression
+					      NosuspendKeyword "nosuspend"
+					      Assignment
+					        IdentifierExpression
+					          Identifier "ready"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(blockStream)
+
+			val valueExpr = assertTree(
+				source = "const v = nosuspend call(1) + 2;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "v"
+					    Assign "="
+					    NosuspendExpression
+					      NosuspendKeyword "nosuspend"
+					      BinaryExpression
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "call"
+					          ArgumentList
+					            LeftParen "("
+					            LiteralExpression
+					              IntegerLiteral "1"
+					            RightParen ")"
+					        Plus "+"
+					        LiteralExpression
+					          IntegerLiteral "2"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(valueExpr)
+		}
+
+		@Test
+		fun `parses resume statements and expressions`() {
+			val source = """
+				{
+				    resume frame;
+				    const r = maybe orelse resume frame;
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    ResumeExpression
+					      ResumeKeyword "resume"
+					      IdentifierExpression
+					        Identifier "frame"
+					    Semicolon ";"
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "r"
+					    Assign "="
+					    BinaryExpression
+					      IdentifierExpression
+					        Identifier "maybe"
+					      OrelseKeyword "orelse"
+					      ResumeExpression
+					        ResumeKeyword "resume"
+					        IdentifierExpression
+					          Identifier "frame"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `recovers from missing operands and missing semicolons in async constructs`() {
+			val emptyResume = assertExprTree(
+				source = "{ resume ; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    ResumeExpression
+					      ResumeKeyword "resume"
+					      PlaceholderExpression
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyResume,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ resume".length,
+			)
+
+			val emptyNosuspend = assertExprTree(
+				source = "{ nosuspend ; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    NosuspendExpression
+					      NosuspendKeyword "nosuspend"
+					      PlaceholderExpression
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyNosuspend,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ nosuspend".length,
+			)
+
+			val midEditSuspend = """
+				{
+				    suspend
+				    const x = 1;
+				}
+			""".trimIndent()
+			val suspendStream = assertExprTree(
+				source = midEditSuspend,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  SuspendStatement
+					    SuspendKeyword "suspend"
+					    PlaceholderExpression
+					    Semicolon [synthetic]
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = suspendStream,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = midEditSuspend.indexOf("suspend") + "suspend".length,
+			)
+
+			val missingSemicolon = assertExprTree(
+				source = "{ nosuspend call() return; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    NosuspendExpression
+					      NosuspendKeyword "nosuspend"
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "call"
+					        ArgumentList
+					          LeftParen "("
+					          RightParen ")"
+					    Semicolon [synthetic]
+					  ExpressionStatement
+					    ReturnExpression
+					      ReturnKeyword "return"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingSemicolon,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon),
+				startOffset = "{ nosuspend call()".length,
+			)
+		}
+	}
+
+	@Nested
 	inner class BlockRecovery {
 
 		@Test

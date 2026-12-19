@@ -109,16 +109,18 @@ private fun ParserState.parsePrimaryExpression() {
 		}
 
 		TokenKind.BreakKeyword -> parseJumpExpression(NodeKind.BreakExpression)
-
 		TokenKind.ContinueKeyword -> parseJumpExpression(NodeKind.ContinueExpression)
-
-		TokenKind.ComptimeKeyword -> node(NodeKind.ComptimeExpression) {
-			bump() // 'comptime'
-			parseExpression()
-		}
+		TokenKind.ResumeKeyword -> parseKeywordPrefixExpression(NodeKind.ResumeExpression)
+		TokenKind.ComptimeKeyword -> parseKeywordPrefixExpression(NodeKind.ComptimeExpression)
+		TokenKind.NosuspendKeyword -> parseKeywordPrefixExpression(NodeKind.NosuspendExpression)
 
 		else -> parseTypeOrInitializer()
 	}
+}
+
+private fun ParserState.parseKeywordPrefixExpression(kind: NodeKind) = node(kind) {
+	bump() // 'resume', 'comptime', or 'nosuspend'
+	parseExpression()
 }
 
 private fun ParserState.parseJumpExpression(kind: NodeKind) = node(kind) {
