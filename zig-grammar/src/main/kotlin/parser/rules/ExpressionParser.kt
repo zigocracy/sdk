@@ -10,12 +10,10 @@ import com.zigocracy.sdk.zig.syntax.TokenKind
 private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
 private val RIGHT_BRACKET = TokenSet.of(TokenKind.RightBracket)
 private val RIGHT_BRACE = TokenSet.of(TokenKind.RightBrace)
-private val BITWISE_OR = TokenSet.of(TokenKind.BitwiseOr)
 private val COMMA = TokenSet.of(TokenKind.Comma)
 private val SLICE_START_BARRIER = TokenSet.of(TokenKind.Range, TokenKind.RightBracket)
 private val SLICE_END_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightBracket)
 private val ARRAY_LEN_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightBracket)
-private val ALIGN_EXPR_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightParen)
 
 /**
  * Parses an expression, recording a [NodeKind.PlaceholderExpression] if no expression can start
@@ -88,18 +86,6 @@ private fun ParserState.consumeBinaryOperator(op: TokenKind, isDoubleAmpersand: 
 	bump()
 }
 
-private fun ParserState.parsePayload() = node(NodeKind.Payload) {
-	bump() // '|'
-	if (current() == TokenKind.BlankIdentifier) {
-		bump()
-	} else {
-		withBarrier(BITWISE_OR) {
-			expect(TokenKind.Identifier)
-		}
-	}
-	expect(TokenKind.BitwiseOr)
-}
-
 private fun ParserState.parseUnaryExpression() {
 	if (current() in PREFIX_EXPR_OPS) {
 		node(NodeKind.UnaryExpression) {
@@ -145,12 +131,6 @@ private fun ParserState.parseFieldInitializer() = node(NodeKind.FieldInitializer
 	bump() // Identifier
 	bump() // '='
 	parseExpression()
-}
-
-private fun ParserState.eatOrExpectComma() {
-	if (!eat(TokenKind.Comma) && !atEnd() && current() !in activeBarriers) {
-		expect(TokenKind.Comma)
-	}
 }
 
 /**
@@ -241,43 +221,6 @@ private fun ParserState.parsePointerModifiers() {
 			else -> break
 		}
 	}
-}
-
-private fun ParserState.parseAlignment() = node(NodeKind.Alignment) {
-	bump() // 'align'
-	inParentheses {
-		withBarrier(ALIGN_EXPR_BARRIER) {
-			parseExpression()
-		}
-		if (eat(TokenKind.Colon)) {
-			withBarrier(ALIGN_EXPR_BARRIER) {
-				parseExpression()
-			}
-			expect(TokenKind.Colon)
-			withBarrier(RIGHT_PAREN) {
-				parseExpression()
-			}
-		}
-	}
-}
-
-private fun ParserState.parseAddrSpace() = node(NodeKind.AddrSpace) {
-	bump() // 'addrspace'
-	inParentheses {
-		withBarrier(RIGHT_PAREN) {
-			parseExpression()
-		}
-	}
-}
-
-private inline fun ParserState.inParentheses(block: () -> Unit) {
-	if (!eat(TokenKind.LeftParen)) {
-		expect(TokenKind.LeftParen)
-		expect(TokenKind.RightParen)
-		return
-	}
-	block()
-	expect(TokenKind.RightParen)
 }
 
 private fun ParserState.parseErrorUnionExpression() {
