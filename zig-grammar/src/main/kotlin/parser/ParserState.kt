@@ -229,6 +229,26 @@ internal class ParserState(private val stream: TextStream) {
 		}
 	}
 
+	/**
+	 * Returns `true` if the current token's source text matches [expected] exactly.
+	 */
+	fun currentTokenTextEquals(expected: String): Boolean {
+		var offset = builder.currentOffset
+		var rawIndex = 0
+		while (true) {
+			val result = peekRaw(rawIndex) ?: return false
+			if (!result.event.kind.isLayoutTrivia) {
+				if (result.event.width != expected.length) return false
+				for (i in expected.indices) {
+					if (stream.charAt(offset + i) != expected[i]) return false
+				}
+				return true
+			}
+			offset += result.event.width
+			rawIndex++
+		}
+	}
+
 	// endregion
 
 	// region Consumption

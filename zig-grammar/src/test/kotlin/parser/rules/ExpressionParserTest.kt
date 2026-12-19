@@ -534,6 +534,19 @@ class ExpressionParserTest {
 				""",
 			)
 			assertNoDiagnostics(doublePtr)
+
+			val triplePtr = assertExprTree(
+				source = "***u8",
+				expectedTree = """
+					PointerType
+					  Repeat "**"
+					  PointerType
+					    Asterisk "*"
+					    IdentifierExpression
+					      Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(triplePtr)
 		}
 
 		@Test
@@ -567,6 +580,43 @@ class ExpressionParserTest {
 				""",
 			)
 			assertNoDiagnostics(manySentinel)
+		}
+
+		@Test
+		fun `parses C pointers including trivia and comments between tokens`() {
+			val compact = assertExprTree(
+				source = "[*c]const u8",
+				expectedTree = """
+					PointerType
+					  LeftBracket "["
+					  Asterisk "*"
+					  Identifier "c"
+					  RightBracket "]"
+					  ConstKeyword "const"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(compact)
+
+			val spaced = assertExprTree(
+				source = """
+					[ // before star
+					  * // before c
+					  c ] const u8
+				""".trimIndent(),
+				expectedTree = """
+					PointerType
+					  LeftBracket "["
+					  Asterisk "*"
+					  Identifier "c"
+					  RightBracket "]"
+					  ConstKeyword "const"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertNoDiagnostics(spaced)
 		}
 
 		@Test
@@ -1507,6 +1557,78 @@ class ExpressionParserTest {
 				stream = missingAlignParens,
 				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
 				startOffset = "const p: *align".length,
+			)
+		}
+
+		@Test
+		fun `recovers when bit alignment omits its third field`() {
+			val stream = assertExprTree(
+				source = "*align(4:0) u8",
+				expectedTree = """
+					PointerType
+					  Asterisk "*"
+					  Alignment
+					    AlignKeyword "align"
+					    LeftParen "("
+					    LiteralExpression
+					      IntegerLiteral "4"
+					    Colon ":"
+					    LiteralExpression
+					      IntegerLiteral "0"
+					    Colon [synthetic]
+					    PlaceholderExpression
+					    RightParen ")"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Colon),
+				startOffset = "*align(4:0".length,
+			)
+		}
+
+		@Test
+		fun `wraps non-c pointer qualifier in UnexpectedTokens`() {
+			val wrongChar = assertExprTree(
+				source = "[*x]u8",
+				expectedTree = """
+					PointerType
+					  LeftBracket "["
+					  Asterisk "*"
+					  UnexpectedTokens
+					    Identifier "x"
+					  RightBracket "]"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = wrongChar,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Identifier),
+				startOffset = "[*".length,
+				width = 1,
+			)
+
+			val multiChar = assertExprTree(
+				source = "[*cd]u8",
+				expectedTree = """
+					PointerType
+					  LeftBracket "["
+					  Asterisk "*"
+					  UnexpectedTokens
+					    Identifier "cd"
+					  RightBracket "]"
+					  IdentifierExpression
+					    Identifier "u8"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = multiChar,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Identifier),
+				startOffset = "[*".length,
+				width = 2,
 			)
 		}
 	}

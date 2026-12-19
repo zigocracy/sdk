@@ -155,10 +155,12 @@ private fun ParserState.parseBracketType() {
 
 		TokenKind.Asterisk -> {
 			bump() // '*'
-			if (eat(TokenKind.Colon)) {
-				withBarrier(RIGHT_BRACKET) {
+			when {
+				eat(TokenKind.Colon) -> withBarrier(RIGHT_BRACKET) {
 					parseExpression()
 				}
+
+				current() == TokenKind.Identifier && currentTokenTextEquals("c") -> bump()
 			}
 			true
 		}
@@ -200,38 +202,38 @@ private fun ParserState.parsePointerModifiers() {
 
 private fun ParserState.parseAlignment() = node(NodeKind.Alignment) {
 	bump() // 'align'
-	if (!eat(TokenKind.LeftParen)) {
-		expect(TokenKind.LeftParen)
-		expect(TokenKind.RightParen)
-		return@node
-	}
-
-	withBarrier(ALIGN_EXPR_BARRIER) {
-		parseExpression()
-	}
-	if (eat(TokenKind.Colon)) {
+	inParentheses {
 		withBarrier(ALIGN_EXPR_BARRIER) {
 			parseExpression()
 		}
-		expect(TokenKind.Colon)
-		withBarrier(RIGHT_PAREN) {
-			parseExpression()
+		if (eat(TokenKind.Colon)) {
+			withBarrier(ALIGN_EXPR_BARRIER) {
+				parseExpression()
+			}
+			expect(TokenKind.Colon)
+			withBarrier(RIGHT_PAREN) {
+				parseExpression()
+			}
 		}
 	}
-	expect(TokenKind.RightParen)
 }
 
 private fun ParserState.parseAddrSpace() = node(NodeKind.AddrSpace) {
 	bump() // 'addrspace'
+	inParentheses {
+		withBarrier(RIGHT_PAREN) {
+			parseExpression()
+		}
+	}
+}
+
+private inline fun ParserState.inParentheses(block: () -> Unit) {
 	if (!eat(TokenKind.LeftParen)) {
 		expect(TokenKind.LeftParen)
 		expect(TokenKind.RightParen)
-		return@node
+		return
 	}
-
-	withBarrier(RIGHT_PAREN) {
-		parseExpression()
-	}
+	block()
 	expect(TokenKind.RightParen)
 }
 
@@ -305,22 +307,17 @@ private fun ParserState.parseIndexOrSliceSuffix(mark: SyntaxStreamBuilder.StartM
 }
 
 private fun ParserState.parseArgumentList() = node(NodeKind.ArgumentList) {
-	if (!eat(TokenKind.LeftParen)) {
-		expect(TokenKind.LeftParen)
-		expect(TokenKind.RightParen)
-		return@node
-	}
-
-	repeatUntil(stop = RIGHT_PAREN) {
-		if (current() !in EXPRESSION_START) return@repeatUntil
-		withBarrier(COMMA) {
-			parseExpression()
-		}
-		if (!eat(TokenKind.Comma) && !atEnd() && current() !in activeBarriers) {
-			expect(TokenKind.Comma)
+	inParentheses {
+		repeatUntil(stop = RIGHT_PAREN) {
+			if (current() !in EXPRESSION_START) return@repeatUntil
+			withBarrier(COMMA) {
+				parseExpression()
+			}
+			if (!eat(TokenKind.Comma) && !atEnd() && current() !in activeBarriers) {
+				expect(TokenKind.Comma)
+			}
 		}
 	}
-	expect(TokenKind.RightParen)
 }
 
 private fun ParserState.parsePrimaryExpression() {

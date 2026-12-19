@@ -29,6 +29,9 @@ class SourceFileTextStream(private val sourceFile: SourceFile) : TextStream {
 		return sourceFile.getTextSlice(startTarget, availableWidth)
 	}
 
+	override fun charAt(offset: CodeUnits): Char? =
+		if (offset in 0..<sourceFile.width) sourceFile.text[offset] else null
+
 	override fun advance(width: CodeUnits) {
 		require(width > 0) { "Cursor must move forward. Attempted to advance by: $width" }
 		textCursor += width
