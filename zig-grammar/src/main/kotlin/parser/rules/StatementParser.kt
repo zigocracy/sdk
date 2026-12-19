@@ -12,9 +12,12 @@ private val SEMICOLON = TokenSet.of(TokenKind.Semicolon)
 private val ASSIGN_LHS_BARRIER = ASSIGN_OPS + TokenSet.of(TokenKind.Comma)
 
 /**
- * Parses a brace-delimited block of statements (`{ Statement* }`).
+ * Parses a brace-delimited block of statements (`[label:] { Statement* }`).
  */
 internal fun ParserState.parseBlock() = node(NodeKind.Block) {
+	if (current() == TokenKind.Identifier && peek(1) == TokenKind.Colon) {
+		parseLabelDeclaration()
+	}
 	bump() // '{'
 	repeatUntil(stop = BLOCK_END, syncOn = STATEMENT_SYNC) {
 		parseBlockStatement()
@@ -23,17 +26,15 @@ internal fun ParserState.parseBlock() = node(NodeKind.Block) {
 }
 
 private fun ParserState.parseBlockStatement() {
-	when (current()) {
-		TokenKind.ConstKeyword, TokenKind.VarKeyword -> parseVarDeclOrDestructuring()
-		TokenKind.LeftBrace -> parseBlock()
-		in EXPRESSION_START -> node(NodeKind.ExpressionStatement) {
+	when {
+		current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring()
+		current() == TokenKind.LeftBrace || isLabeledBlockStart() -> parseBlock()
+		current() in EXPRESSION_START -> node(NodeKind.ExpressionStatement) {
 			withBarrier(SEMICOLON) {
 				parseAssignExpression(allowVarBindings = true)
 			}
 			expect(TokenKind.Semicolon)
 		}
-
-		else -> return
 	}
 }
 
@@ -84,7 +85,7 @@ private fun ParserState.finishDestructuring(
 }
 
 private fun ParserState.parseDestructuringTarget(allowVarBindings: Boolean) {
-	if (allowVarBindings && isVarBindingStart()) {
+	if (allowVarBindings && current() in VAR_KEYWORDS) {
 		node(NodeKind.VarBinding) {
 			parseVarHeader()
 		}
@@ -102,6 +103,3 @@ private fun ParserState.expectDestructuringAssign() {
 		expect(TokenKind.Assign)
 	}
 }
-
-private fun ParserState.isVarBindingStart(): Boolean =
-	current() == TokenKind.ConstKeyword || current() == TokenKind.VarKeyword

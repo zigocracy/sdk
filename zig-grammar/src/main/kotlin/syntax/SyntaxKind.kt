@@ -208,6 +208,8 @@ enum class NodeKind : SyntaxKind {
 	ErrorUnionExpression,
 	InitializerExpression,
 	ReturnExpression,
+	BreakExpression,
+	ContinueExpression,
 	PlaceholderExpression,
 	// endregion
 
@@ -221,6 +223,10 @@ enum class NodeKind : SyntaxKind {
 
 	// region Clauses
 	Payload,
+	/** Defines a label in scope (`blk:`) at the start of a block, loop, or switch. */
+	LabelDeclaration,
+	/** References an enclosing label (`:blk`) in a `break` or `continue` expression. */
+	LabelReference,
 	ArgumentList,
 	ParameterList,
 	Parameter,

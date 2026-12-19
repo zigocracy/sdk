@@ -108,7 +108,21 @@ private fun ParserState.parsePrimaryExpression() {
 			}
 		}
 
+		TokenKind.BreakKeyword -> parseJumpExpression(NodeKind.BreakExpression)
+
+		TokenKind.ContinueKeyword -> parseJumpExpression(NodeKind.ContinueExpression)
+
 		else -> parseTypeOrInitializer()
+	}
+}
+
+private fun ParserState.parseJumpExpression(kind: NodeKind) = node(kind) {
+	bump() // 'break' or 'continue'
+	if (current() == TokenKind.Colon) {
+		parseLabelReference()
+	}
+	if (current() in EXPRESSION_START) {
+		parseExpression()
 	}
 }
 
@@ -321,7 +335,15 @@ private fun ParserState.parseArgumentList() = node(NodeKind.ArgumentList) {
 
 private fun ParserState.parsePrimaryTypeExpression() {
 	when (current()) {
-		TokenKind.Identifier, TokenKind.BlankIdentifier -> node(NodeKind.IdentifierExpression) {
+		TokenKind.Identifier -> if (isLabeledBlockStart()) {
+			parseBlock()
+		} else {
+			node(NodeKind.IdentifierExpression) {
+				bump()
+			}
+		}
+
+		TokenKind.BlankIdentifier -> node(NodeKind.IdentifierExpression) {
 			bump()
 		}
 

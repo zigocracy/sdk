@@ -25,6 +25,30 @@ internal fun ParserState.parsePayload() = node(NodeKind.Payload) {
 }
 
 /**
+ * Parses a label declaration (`name:`) at the start of a block, loop, or switch.
+ */
+internal fun ParserState.parseLabelDeclaration() = node(NodeKind.LabelDeclaration) {
+	bump() // Identifier
+	bump() // ':'
+}
+
+/**
+ * Parses a label reference (`:name`) inside a `break` or `continue` expression.
+ */
+internal fun ParserState.parseLabelReference() = node(NodeKind.LabelReference) {
+	bump() // ':'
+	expect(TokenKind.Identifier)
+}
+
+/**
+ * Returns `true` when the next tokens begin a labeled block (`name: {`).
+ */
+internal fun ParserState.isLabeledBlockStart(): Boolean =
+	current() == TokenKind.Identifier &&
+		peek(1) == TokenKind.Colon &&
+		peek(2) == TokenKind.LeftBrace
+
+/**
  * Parses an alignment clause (`align(expr)` or bit-aligned `align(expr:bit_offset:host_size)`).
  */
 internal fun ParserState.parseAlignment() = node(NodeKind.Alignment) {

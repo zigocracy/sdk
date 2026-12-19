@@ -663,6 +663,409 @@ class StatementParserTest {
 	}
 
 	@Nested
+	inner class LabelsAndJumps {
+
+		@Test
+		fun `parses labeled block as statement and as value expression`() {
+			val stmtSource = """
+				{
+				    outer: {
+				        break :outer;
+				    }
+				    return;
+				}
+			""".trimIndent()
+			val stmtStream = assertExprTree(
+				source = stmtSource,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  Block
+					    LabelDeclaration
+					      Identifier "outer"
+					      Colon ":"
+					    LeftBrace "{"
+					    ExpressionStatement
+					      BreakExpression
+					        BreakKeyword "break"
+					        LabelReference
+					          Colon ":"
+					          Identifier "outer"
+					      Semicolon ";"
+					    RightBrace "}"
+					  ExpressionStatement
+					    ReturnExpression
+					      ReturnKeyword "return"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stmtStream)
+
+			val exprSource = "const x = blk: { break :blk 42; };"
+			val exprStream = assertTree(
+				source = exprSource,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    Block
+					      LabelDeclaration
+					        Identifier "blk"
+					        Colon ":"
+					      LeftBrace "{"
+					      ExpressionStatement
+					        BreakExpression
+					          BreakKeyword "break"
+					          LabelReference
+					            Colon ":"
+					            Identifier "blk"
+					          LiteralExpression
+					            IntegerLiteral "42"
+					        Semicolon ";"
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(exprStream)
+		}
+
+		@Test
+		fun `parses labeled block in postfix, initializer, and return type positions`() {
+			val fieldAccess = assertTree(
+				source = "const x = blk: { break :blk s; }.field;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    FieldAccessExpression
+					      Block
+					        LabelDeclaration
+					          Identifier "blk"
+					          Colon ":"
+					        LeftBrace "{"
+					        ExpressionStatement
+					          BreakExpression
+					            BreakKeyword "break"
+					            LabelReference
+					              Colon ":"
+					              Identifier "blk"
+					            IdentifierExpression
+					              Identifier "s"
+					          Semicolon ";"
+					        RightBrace "}"
+					      Dot "."
+					      Identifier "field"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(fieldAccess)
+
+			val typedInit = assertTree(
+				source = "const p = blk: { break :blk Point; }{ .x = 1 };",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "p"
+					    Assign "="
+					    InitializerExpression
+					      Block
+					        LabelDeclaration
+					          Identifier "blk"
+					          Colon ":"
+					        LeftBrace "{"
+					        ExpressionStatement
+					          BreakExpression
+					            BreakKeyword "break"
+					            LabelReference
+					              Colon ":"
+					              Identifier "blk"
+					            IdentifierExpression
+					              Identifier "Point"
+					          Semicolon ";"
+					        RightBrace "}"
+					      LeftBrace "{"
+					      FieldInitializer
+					        Dot "."
+					        Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(typedInit)
+
+			val fnReturn = assertTree(
+				source = "fn f() blk: { break :blk u32; } {}",
+				expectedTree = """
+					File
+					  FnDeclaration
+					    FnKeyword "fn"
+					    Identifier "f"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    Block
+					      LabelDeclaration
+					        Identifier "blk"
+					        Colon ":"
+					      LeftBrace "{"
+					      ExpressionStatement
+					        BreakExpression
+					          BreakKeyword "break"
+					          LabelReference
+					            Colon ":"
+					            Identifier "blk"
+					          IdentifierExpression
+					            Identifier "u32"
+					        Semicolon ";"
+					      RightBrace "}"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(fnReturn)
+		}
+
+		@Test
+		fun `parses bare, valued, and labeled break and continue expressions`() {
+			val source = """
+				{
+				    break;
+				    break 1;
+				    break :blk a + b;
+				    continue;
+				    continue :loop;
+				    continue :sw next_state;
+				    const x = maybe orelse break :blk 0;
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    BreakExpression
+					      BreakKeyword "break"
+					    Semicolon ";"
+					  ExpressionStatement
+					    BreakExpression
+					      BreakKeyword "break"
+					      LiteralExpression
+					        IntegerLiteral "1"
+					    Semicolon ";"
+					  ExpressionStatement
+					    BreakExpression
+					      BreakKeyword "break"
+					      LabelReference
+					        Colon ":"
+					        Identifier "blk"
+					      BinaryExpression
+					        IdentifierExpression
+					          Identifier "a"
+					        Plus "+"
+					        IdentifierExpression
+					          Identifier "b"
+					    Semicolon ";"
+					  ExpressionStatement
+					    ContinueExpression
+					      ContinueKeyword "continue"
+					    Semicolon ";"
+					  ExpressionStatement
+					    ContinueExpression
+					      ContinueKeyword "continue"
+					      LabelReference
+					        Colon ":"
+					        Identifier "loop"
+					    Semicolon ";"
+					  ExpressionStatement
+					    ContinueExpression
+					      ContinueKeyword "continue"
+					      LabelReference
+					        Colon ":"
+					        Identifier "sw"
+					      IdentifierExpression
+					        Identifier "next_state"
+					    Semicolon ";"
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    BinaryExpression
+					      IdentifierExpression
+					        Identifier "maybe"
+					      OrelseKeyword "orelse"
+					      BreakExpression
+					        BreakKeyword "break"
+					        LabelReference
+					          Colon ":"
+					          Identifier "blk"
+					        LiteralExpression
+					          IntegerLiteral "0"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `recovers mid-edit when label name is missing after colon`() {
+			val beforeSemicolon = assertExprTree(
+				source = "{ break : ; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    BreakExpression
+					      BreakKeyword "break"
+					      LabelReference
+					        Colon ":"
+					        Identifier [synthetic]
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = beforeSemicolon,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = "{ break :".length,
+			)
+
+			val deletedNameKeepsValue = assertExprTree(
+				source = "{ break : 42; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    BreakExpression
+					      BreakKeyword "break"
+					      LabelReference
+					        Colon ":"
+					        Identifier [synthetic]
+					      LiteralExpression
+					        IntegerLiteral "42"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = deletedNameKeepsValue,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = "{ break :".length,
+			)
+
+			val midEditBeforeNextStmt = """
+				blk: {
+				    break :
+				    const x = 1;
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = midEditBeforeNextStmt,
+				expectedTree = """
+					Block
+					  LabelDeclaration
+					    Identifier "blk"
+					    Colon ":"
+					  LeftBrace "{"
+					  ExpressionStatement
+					    BreakExpression
+					      BreakKeyword "break"
+					      LabelReference
+					        Colon ":"
+					        Identifier [synthetic]
+					    Semicolon [synthetic]
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = midEditBeforeNextStmt.lastIndexOf(':') + 1,
+			)
+		}
+
+		@Test
+		fun `recovers when semicolon is omitted before closing brace or labeled block is unclosed`() {
+			val missingSemicolon = assertExprTree(
+				source = "blk: { break :blk 1 }",
+				expectedTree = """
+					Block
+					  LabelDeclaration
+					    Identifier "blk"
+					    Colon ":"
+					  LeftBrace "{"
+					  ExpressionStatement
+					    BreakExpression
+					      BreakKeyword "break"
+					      LabelReference
+					        Colon ":"
+					        Identifier "blk"
+					      LiteralExpression
+					        IntegerLiteral "1"
+					    Semicolon [synthetic]
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingSemicolon,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon),
+				startOffset = "blk: { break :blk 1".length,
+			)
+
+			val unclosedSource = "const x = blk: { break :blk 1;"
+			val unclosed = assertTree(
+				source = unclosedSource,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    Block
+					      LabelDeclaration
+					        Identifier "blk"
+					        Colon ":"
+					      LeftBrace "{"
+					      ExpressionStatement
+					        BreakExpression
+					          BreakKeyword "break"
+					          LabelReference
+					            Colon ":"
+					            Identifier "blk"
+					          LiteralExpression
+					            IntegerLiteral "1"
+					        Semicolon ";"
+					      RightBrace [synthetic]
+					    Semicolon [synthetic]
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = unclosed,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightBrace),
+				startOffset = unclosedSource.length,
+			)
+		}
+	}
+
+	@Nested
 	inner class BlockRecovery {
 
 		@Test

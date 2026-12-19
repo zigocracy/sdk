@@ -12,12 +12,21 @@ internal val DECL_MODIFIERS: TokenSet = TokenSet.of(
 	TokenKind.NoinlineKeyword,
 )
 
-internal val CONTAINER_MEMBER_SYNC: TokenSet = TokenSet.of(
-	TokenKind.DocComment,
+internal val VAR_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.ConstKeyword,
 	TokenKind.VarKeyword,
+)
+
+internal val JUMP_KEYWORDS: TokenSet = TokenSet.of(
+	TokenKind.ReturnKeyword,
+	TokenKind.BreakKeyword,
+	TokenKind.ContinueKeyword,
+)
+
+internal val CONTAINER_MEMBER_SYNC: TokenSet = TokenSet.of(
+	TokenKind.DocComment,
 	TokenKind.FnKeyword,
-) + DECL_MODIFIERS
+) + VAR_KEYWORDS + DECL_MODIFIERS
 
 internal val PREFIX_EXPR_OPS: TokenSet = TokenSet.of(
 	TokenKind.ExclamationMark,
@@ -47,9 +56,8 @@ internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.Repeat,
 	TokenKind.LeftBracket,
 	TokenKind.LeftBrace,
-	TokenKind.ReturnKeyword,
 	TokenKind.FnKeyword,
-) + PREFIX_EXPR_OPS
+) + PREFIX_EXPR_OPS + JUMP_KEYWORDS
 
 internal val PARAM_START: TokenSet = TokenSet.of(
 	TokenKind.DocComment,
@@ -81,9 +89,6 @@ internal val COMPOUND_ASSIGN_OPS: TokenSet = TokenSet.of(
 
 internal val ASSIGN_OPS: TokenSet = TokenSet.of(TokenKind.Assign) + COMPOUND_ASSIGN_OPS
 
-internal val STATEMENT_SYNC: TokenSet = TokenSet.of(
-	TokenKind.ConstKeyword,
-	TokenKind.VarKeyword,
-	TokenKind.ReturnKeyword,
+internal val STATEMENT_SYNC: TokenSet = VAR_KEYWORDS + JUMP_KEYWORDS + TokenSet.of(
 	TokenKind.LeftBrace,
 )
