@@ -112,6 +112,11 @@ private fun ParserState.parsePrimaryExpression() {
 
 		TokenKind.ContinueKeyword -> parseJumpExpression(NodeKind.ContinueExpression)
 
+		TokenKind.ComptimeKeyword -> node(NodeKind.ComptimeExpression) {
+			bump() // 'comptime'
+			parseExpression()
+		}
+
 		else -> parseTypeOrInitializer()
 	}
 }
@@ -363,6 +368,11 @@ private fun ParserState.parsePrimaryTypeExpression() {
 		TokenKind.LeftParen -> parseGroupedExpression()
 
 		TokenKind.FnKeyword -> parseFnType()
+
+		TokenKind.ComptimeKeyword -> node(NodeKind.ComptimeExpression) {
+			bump() // 'comptime'
+			parseTypeExpression()
+		}
 
 		TokenKind.Dot -> {
 			if (peek(1) == TokenKind.LeftBrace) {

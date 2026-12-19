@@ -57,6 +57,7 @@ internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.LeftBracket,
 	TokenKind.LeftBrace,
 	TokenKind.FnKeyword,
+	TokenKind.ComptimeKeyword,
 ) + PREFIX_EXPR_OPS + JUMP_KEYWORDS
 
 internal val PARAM_START: TokenSet = TokenSet.of(
@@ -96,4 +97,5 @@ internal val DEFER_KEYWORDS: TokenSet = TokenSet.of(
 
 internal val STATEMENT_SYNC: TokenSet = VAR_KEYWORDS + JUMP_KEYWORDS + DEFER_KEYWORDS + TokenSet.of(
 	TokenKind.LeftBrace,
+	TokenKind.ComptimeKeyword,
 )

@@ -210,6 +210,7 @@ enum class NodeKind : SyntaxKind {
 	ReturnExpression,
 	BreakExpression,
 	ContinueExpression,
+	ComptimeExpression,
 	PlaceholderExpression,
 	// endregion
 

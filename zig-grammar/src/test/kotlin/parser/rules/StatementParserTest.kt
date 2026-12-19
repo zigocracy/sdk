@@ -1350,6 +1350,258 @@ class StatementParserTest {
 	}
 
 	@Nested
+	inner class ComptimeConstructs {
+
+		@Test
+		fun `parses comptime blocks, local vars, assignments, and destructuring`() {
+			val source = """
+				{
+				    comptime {
+				        check();
+				    }
+				    comptime blk: {
+				        break :blk;
+				    }
+				    comptime var i: usize = 0;
+				    comptime i += 1;
+				    comptime var a, var b = .{ 1, 2 };
+				    comptime x, y = .{ 3, 4 };
+				    const c, const d = comptime .{ 5, 6 };
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ComptimeExpression
+					    ComptimeKeyword "comptime"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "check"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  ComptimeExpression
+					    ComptimeKeyword "comptime"
+					    Block
+					      LabelDeclaration
+					        Identifier "blk"
+					        Colon ":"
+					      LeftBrace "{"
+					      ExpressionStatement
+					        BreakExpression
+					          BreakKeyword "break"
+					          LabelReference
+					            Colon ":"
+					            Identifier "blk"
+					        Semicolon ";"
+					      RightBrace "}"
+					  VarDeclaration
+					    ComptimeKeyword "comptime"
+					    VarKeyword "var"
+					    Identifier "i"
+					    Colon ":"
+					    IdentifierExpression
+					      Identifier "usize"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "0"
+					    Semicolon ";"
+					  ExpressionStatement
+					    ComptimeExpression
+					      ComptimeKeyword "comptime"
+					      Assignment
+					        IdentifierExpression
+					          Identifier "i"
+					        PlusAssign "+="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					    Semicolon ";"
+					  ExpressionStatement
+					    ComptimeExpression
+					      ComptimeKeyword "comptime"
+					      DestructuringAssignment
+					        VarBinding
+					          VarKeyword "var"
+					          Identifier "a"
+					        Comma ","
+					        VarBinding
+					          VarKeyword "var"
+					          Identifier "b"
+					        Assign "="
+					        InitializerExpression
+					          Dot "."
+					          LeftBrace "{"
+					          LiteralExpression
+					            IntegerLiteral "1"
+					          Comma ","
+					          LiteralExpression
+					            IntegerLiteral "2"
+					          RightBrace "}"
+					    Semicolon ";"
+					  ExpressionStatement
+					    ComptimeExpression
+					      ComptimeKeyword "comptime"
+					      DestructuringAssignment
+					        IdentifierExpression
+					          Identifier "x"
+					        Comma ","
+					        IdentifierExpression
+					          Identifier "y"
+					        Assign "="
+					        InitializerExpression
+					          Dot "."
+					          LeftBrace "{"
+					          LiteralExpression
+					            IntegerLiteral "3"
+					          Comma ","
+					          LiteralExpression
+					            IntegerLiteral "4"
+					          RightBrace "}"
+					    Semicolon ";"
+					  ExpressionStatement
+					    DestructuringAssignment
+					      VarBinding
+					        ConstKeyword "const"
+					        Identifier "c"
+					      Comma ","
+					      VarBinding
+					        ConstKeyword "const"
+					        Identifier "d"
+					      Assign "="
+					      ComptimeExpression
+					        ComptimeKeyword "comptime"
+					        InitializerExpression
+					          Dot "."
+					          LeftBrace "{"
+					          LiteralExpression
+					            IntegerLiteral "5"
+					          Comma ","
+					          LiteralExpression
+					            IntegerLiteral "6"
+					          RightBrace "}"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses comptime in value and type expression positions`() {
+			val valueExpr = assertTree(
+				source = "const n = comptime compute(1) + 2;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "n"
+					    Assign "="
+					    ComptimeExpression
+					      ComptimeKeyword "comptime"
+					      BinaryExpression
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "compute"
+					          ArgumentList
+					            LeftParen "("
+					            LiteralExpression
+					              IntegerLiteral "1"
+					            RightParen ")"
+					        Plus "+"
+					        LiteralExpression
+					          IntegerLiteral "2"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(valueExpr)
+
+			val returnType = assertTree(
+				source = "fn make() comptime Result(u32) {}",
+				expectedTree = """
+					File
+					  FnDeclaration
+					    FnKeyword "fn"
+					    Identifier "make"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    ComptimeExpression
+					      ComptimeKeyword "comptime"
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "Result"
+					        ArgumentList
+					          LeftParen "("
+					          IdentifierExpression
+					            Identifier "u32"
+					          RightParen ")"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(returnType)
+		}
+
+		@Test
+		fun `recovers from missing comptime body and missing semicolon`() {
+			val emptyComptime = assertExprTree(
+				source = "{ comptime ; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    ComptimeExpression
+					      ComptimeKeyword "comptime"
+					      PlaceholderExpression
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyComptime,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ comptime".length,
+			)
+
+			val missingSemicolon = assertExprTree(
+				source = "{ comptime check() return; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    ComptimeExpression
+					      ComptimeKeyword "comptime"
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "check"
+					        ArgumentList
+					          LeftParen "("
+					          RightParen ")"
+					    Semicolon [synthetic]
+					  ExpressionStatement
+					    ReturnExpression
+					      ReturnKeyword "return"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingSemicolon,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon),
+				startOffset = "{ comptime check()".length,
+			)
+		}
+	}
+
+	@Nested
 	inner class BlockRecovery {
 
 		@Test

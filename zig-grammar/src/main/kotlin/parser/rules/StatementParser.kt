@@ -28,10 +28,33 @@ internal fun ParserState.parseBlock() = node(NodeKind.Block) {
 private fun ParserState.parseBlockStatement() {
 	when {
 		current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring()
+		current() == TokenKind.ComptimeKeyword -> parseComptimeStatement()
 		current() == TokenKind.DeferKeyword -> parseDeferStatement()
 		current() == TokenKind.ErrdeferKeyword -> parseErrdeferStatement()
 		isBlockStart() -> parseBlock()
 		current() in EXPRESSION_START -> parseExpressionStatement()
+	}
+}
+
+private fun ParserState.parseComptimeStatement() {
+	val mark = start()
+	bump() // 'comptime'
+	when {
+		isBlockStart() -> {
+			parseBlock()
+			finish(mark, NodeKind.ComptimeExpression)
+		}
+
+		current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring(comptimeMark = mark)
+
+		else -> {
+			withBarrier(SEMICOLON) {
+				parseAssignExpression(allowVarBindings = true)
+			}
+			finish(mark, NodeKind.ComptimeExpression)
+			expect(TokenKind.Semicolon)
+			finish(mark, NodeKind.ExpressionStatement)
+		}
 	}
 }
 
@@ -86,18 +109,24 @@ private fun ParserState.parseAssignExpression(allowVarBindings: Boolean = false)
 	}
 }
 
-private fun ParserState.parseVarDeclOrDestructuring() {
-	val mark = start()
+private fun ParserState.parseVarDeclOrDestructuring(
+	comptimeMark: SyntaxStreamBuilder.StartMark? = null,
+) {
+	val bodyMark = start()
+	val outerMark = comptimeMark ?: bodyMark
 	parseVarHeader()
 	if (current() == TokenKind.Comma) {
-		finish(mark, NodeKind.VarBinding)
+		finish(bodyMark, NodeKind.VarBinding)
 		withBarrier(SEMICOLON) {
-			finishDestructuring(mark, allowVarBindings = true)
+			finishDestructuring(bodyMark, allowVarBindings = true)
+		}
+		if (comptimeMark != null) {
+			finish(comptimeMark, NodeKind.ComptimeExpression)
 		}
 		expect(TokenKind.Semicolon)
-		finish(mark, NodeKind.ExpressionStatement)
+		finish(outerMark, NodeKind.ExpressionStatement)
 	} else {
-		finishVarDeclaration(mark)
+		finishVarDeclaration(outerMark)
 	}
 }
 
