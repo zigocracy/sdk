@@ -1,11 +1,13 @@
 package com.zigocracy.sdk.zig.parser.rules
 
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.parser.ParserState
 import com.zigocracy.sdk.zig.parser.TokenSet
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
 private val RIGHT_BRACE = TokenSet.of(TokenKind.RightBrace)
+private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
 private val COMMA = TokenSet.of(TokenKind.Comma)
 private val ERROR_MEMBER_START = TokenSet.of(
 	TokenKind.DocComment,
@@ -36,11 +38,75 @@ private fun ParserState.parseErrorSetMember() = node(NodeKind.ErrorSetMember) {
 }
 
 /**
- * Parses an `opaque` container type (`opaque { ContainerMembers }`).
+ * Parses a container type (`[extern | packed] (struct | enum | union | opaque) [(...)] { ... }`).
  */
-internal fun ParserState.parseOpaqueType() = node(NodeKind.OpaqueType) {
-	bump() // 'opaque'
+internal fun ParserState.parseContainerType() {
+	val mark = start()
+	if (current() in CONTAINER_LAYOUT_KEYWORDS) {
+		bump()
+	}
+
+	val kind = when (current()) {
+		TokenKind.StructKeyword -> {
+			bump()
+			if (current() == TokenKind.LeftParen) {
+				parseBackingType()
+			}
+			NodeKind.StructType
+		}
+
+		TokenKind.EnumKeyword -> {
+			bump()
+			if (current() == TokenKind.LeftParen) {
+				parseBackingType()
+			}
+			NodeKind.EnumType
+		}
+
+		TokenKind.UnionKeyword -> {
+			bump()
+			if (current() == TokenKind.LeftParen) {
+				parseUnionTag()
+			}
+			NodeKind.UnionType
+		}
+
+		TokenKind.OpaqueKeyword -> {
+			bump()
+			NodeKind.OpaqueType
+		}
+
+		else -> {
+			reportError(DiagnosticCode.ParserError.ExpectedExpression)
+			finish(mark, NodeKind.PlaceholderExpression)
+			return
+		}
+	}
+
 	inBraces {
 		parseContainerMembers(stop = RIGHT_BRACE)
+	}
+	finish(mark, kind)
+}
+
+private fun ParserState.parseBackingType() = node(NodeKind.BackingType) {
+	inParentheses {
+		withBarrier(RIGHT_PAREN) {
+			parseExpression()
+		}
+	}
+}
+
+private fun ParserState.parseUnionTag() = node(NodeKind.UnionTag) {
+	inParentheses {
+		if (eat(TokenKind.EnumKeyword)) {
+			if (current() == TokenKind.LeftParen) {
+				parseBackingType()
+			}
+		} else {
+			withBarrier(RIGHT_PAREN) {
+				parseExpression()
+			}
+		}
 	}
 }

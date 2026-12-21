@@ -48,6 +48,20 @@ internal val CONTROL_FLOW_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.InlineKeyword,
 )
 
+internal val CONTAINER_LAYOUT_KEYWORDS: TokenSet = TokenSet.of(
+	TokenKind.ExternKeyword,
+	TokenKind.PackedKeyword,
+)
+
+internal val CONTAINER_KEYWORDS: TokenSet = TokenSet.of(
+	TokenKind.StructKeyword,
+	TokenKind.EnumKeyword,
+	TokenKind.UnionKeyword,
+	TokenKind.OpaqueKeyword,
+)
+
+internal val CONTAINER_TYPE_START: TokenSet = CONTAINER_LAYOUT_KEYWORDS + CONTAINER_KEYWORDS
+
 internal val TYPE_START: TokenSet = TokenSet.of(
 	TokenKind.Identifier,
 	TokenKind.BlankIdentifier,
@@ -68,8 +82,7 @@ internal val TYPE_START: TokenSet = TokenSet.of(
 	TokenKind.LeftBracket,
 	TokenKind.FnKeyword,
 	TokenKind.ComptimeKeyword,
-	TokenKind.OpaqueKeyword,
-) + CONTROL_FLOW_KEYWORDS
+) + CONTROL_FLOW_KEYWORDS + CONTAINER_TYPE_START
 
 internal val EXPRESSION_START: TokenSet = TYPE_START + PREFIX_EXPR_OPS + JUMP_KEYWORDS + TokenSet.of(
 	TokenKind.LeftBrace,

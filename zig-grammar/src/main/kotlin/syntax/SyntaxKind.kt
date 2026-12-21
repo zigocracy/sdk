@@ -229,6 +229,9 @@ enum class NodeKind : SyntaxKind {
 	AnyframeType,
 	FnType,
 	ErrorSetType,
+	StructType,
+	EnumType,
+	UnionType,
 	OpaqueType,
 	// endregion
 
@@ -243,6 +246,8 @@ enum class NodeKind : SyntaxKind {
 	SwitchProng,
 	SwitchRange,
 	ErrorSetMember,
+	BackingType,
+	UnionTag,
 	ArgumentList,
 	ParameterList,
 	Parameter,

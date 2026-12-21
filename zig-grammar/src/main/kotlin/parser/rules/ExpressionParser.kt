@@ -419,7 +419,7 @@ private fun ParserState.parsePrimaryTypeExpression() {
 			}
 		}
 
-		TokenKind.OpaqueKeyword -> parseOpaqueType()
+		in CONTAINER_TYPE_START -> parseContainerType()
 
 		TokenKind.UnreachableKeyword -> node(NodeKind.UnreachableExpression) {
 			bump()
