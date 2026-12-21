@@ -20,25 +20,32 @@ internal fun ParserState.parseBlock() = node(NodeKind.Block) {
 	}
 	bump() // '{'
 	repeatUntil(stop = BLOCK_END, syncOn = STATEMENT_SYNC) {
-		parseBlockStatement()
+		parseStatement(blockLevel = true)
 	}
 	expect(TokenKind.RightBrace)
 }
 
-private fun ParserState.parseBlockStatement() {
+/**
+ * Parses a statement.
+ *
+ * When [blockLevel] is `true`, block-only statements (`const`/`var` declarations, destructuring
+ * bindings, `defer`, `errdefer`) are enabled.
+ */
+internal fun ParserState.parseStatement(blockLevel: Boolean = false) {
 	when {
-		current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring()
-		current() == TokenKind.ComptimeKeyword -> parseComptimeStatement()
+		blockLevel && current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring()
+		blockLevel && current() == TokenKind.DeferKeyword -> parseDeferStatement()
+		blockLevel && current() == TokenKind.ErrdeferKeyword -> parseErrdeferStatement()
+		current() == TokenKind.IfKeyword -> parseIf(BranchMode.Statement)
+		current() == TokenKind.ComptimeKeyword -> parseComptimeStatement(blockLevel)
 		current() == TokenKind.NosuspendKeyword -> parseNosuspendStatement()
 		current() == TokenKind.SuspendKeyword -> parseSuspendStatement()
-		current() == TokenKind.DeferKeyword -> parseDeferStatement()
-		current() == TokenKind.ErrdeferKeyword -> parseErrdeferStatement()
 		isBlockStart() -> parseBlock()
-		current() in EXPRESSION_START -> parseExpressionStatement()
+		!blockLevel || current() in EXPRESSION_START -> parseExpressionStatement(allowVarBindings = blockLevel)
 	}
 }
 
-private fun ParserState.parseComptimeStatement() {
+private fun ParserState.parseComptimeStatement(allowVarDecl: Boolean = true) {
 	val mark = start()
 	bump() // 'comptime'
 	when {
@@ -47,11 +54,11 @@ private fun ParserState.parseComptimeStatement() {
 			finish(mark, NodeKind.ComptimeExpression)
 		}
 
-		current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring(comptimeMark = mark)
+		allowVarDecl && current() in VAR_KEYWORDS -> parseVarDeclOrDestructuring(comptimeMark = mark)
 
 		else -> {
 			withBarrier(SEMICOLON) {
-				parseAssignExpression(allowVarBindings = true)
+				parseAssignExpression(allowVarBindings = allowVarDecl)
 			}
 			finish(mark, NodeKind.ComptimeExpression)
 			expect(TokenKind.Semicolon)
@@ -94,14 +101,15 @@ private fun ParserState.parseErrdeferStatement() = node(NodeKind.ErrdeferStateme
 	parseBlockOrAssignStatement()
 }
 
-private fun ParserState.parseExpressionStatement() = node(NodeKind.ExpressionStatement) {
-	withBarrier(SEMICOLON) {
-		parseAssignExpression(allowVarBindings = true)
+private fun ParserState.parseExpressionStatement(allowVarBindings: Boolean = false) =
+	node(NodeKind.ExpressionStatement) {
+		withBarrier(SEMICOLON) {
+			parseAssignExpression(allowVarBindings)
+		}
+		expect(TokenKind.Semicolon)
 	}
-	expect(TokenKind.Semicolon)
-}
 
-private fun ParserState.isBlockStart(): Boolean =
+internal fun ParserState.isBlockStart(): Boolean =
 	current() == TokenKind.LeftBrace || isLabeledBlockStart()
 
 private fun ParserState.parseBlockOrAssignStatement() {
@@ -115,7 +123,7 @@ private fun ParserState.parseBlockOrAssignStatement() {
 	}
 }
 
-private fun ParserState.parseAssignExpression(allowVarBindings: Boolean = false) {
+internal fun ParserState.parseAssignExpression(allowVarBindings: Boolean = false) {
 	val mark = start()
 	withBarrier(ASSIGN_LHS_BARRIER) {
 		parseExpression()

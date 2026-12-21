@@ -10,10 +10,14 @@ private val BITWISE_OR = TokenSet.of(TokenKind.BitwiseOr)
 private val ALIGN_EXPR_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightParen)
 
 /**
- * Parses a capture payload clause (`|ident|` or `|_|`).
+ * Parses a capture payload clause (`|ident|` or `|_|`, and optionally `|*ident|` when
+ * [allowPointer] is `true`).
  */
-internal fun ParserState.parsePayload() = node(NodeKind.Payload) {
+internal fun ParserState.parsePayload(allowPointer: Boolean = false) = node(NodeKind.Payload) {
 	bump() // '|'
+	if (allowPointer) {
+		eat(TokenKind.Asterisk)
+	}
 	if (current() == TokenKind.BlankIdentifier) {
 		bump()
 	} else {

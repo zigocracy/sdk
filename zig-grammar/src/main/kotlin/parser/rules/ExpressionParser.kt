@@ -19,13 +19,16 @@ private val ARRAY_LEN_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightBrac
  * Parses an expression, recording a [NodeKind.PlaceholderExpression] if no expression can start
  * at the current token.
  */
-internal fun ParserState.parseExpression() {
-	parseBinaryExpression(enclosingOp = null)
+internal fun ParserState.parseExpression(allowInitializer: Boolean = true) {
+	parseBinaryExpression(enclosingOp = null, allowInitializer = allowInitializer)
 }
 
-private fun ParserState.parseBinaryExpression(enclosingOp: TokenKind?) {
+private fun ParserState.parseBinaryExpression(
+	enclosingOp: TokenKind?,
+	allowInitializer: Boolean,
+) {
 	val mark = start()
-	parseUnaryExpression()
+	parseUnaryExpression(allowInitializer)
 
 	while (true) {
 		val isDoubleAmpersand = isDoubleAmpersand()
@@ -39,7 +42,7 @@ private fun ParserState.parseBinaryExpression(enclosingOp: TokenKind?) {
 			parsePayload()
 		}
 
-		parseBinaryExpression(enclosingOp = nextOp)
+		parseBinaryExpression(enclosingOp = nextOp, allowInitializer = allowInitializer)
 		finish(mark, NodeKind.BinaryExpression)
 	}
 }
@@ -86,20 +89,22 @@ private fun ParserState.consumeBinaryOperator(op: TokenKind, isDoubleAmpersand: 
 	bump()
 }
 
-private fun ParserState.parseUnaryExpression() {
+private fun ParserState.parseUnaryExpression(allowInitializer: Boolean) {
 	if (current() in PREFIX_EXPR_OPS) {
 		node(NodeKind.UnaryExpression) {
 			bump()
-			parseUnaryExpression()
+			parseUnaryExpression(allowInitializer)
 		}
 	} else {
-		parsePrimaryExpression()
+		parsePrimaryExpression(allowInitializer)
 	}
 }
 
-private fun ParserState.parsePrimaryExpression() {
+private fun ParserState.parsePrimaryExpression(allowInitializer: Boolean) {
 	when (current()) {
 		TokenKind.LeftBrace -> parseBlock()
+
+		TokenKind.IfKeyword -> parseIf(BranchMode.Expression)
 
 		TokenKind.ReturnKeyword -> node(NodeKind.ReturnExpression) {
 			bump() // 'return'
@@ -114,7 +119,7 @@ private fun ParserState.parsePrimaryExpression() {
 		TokenKind.ComptimeKeyword -> parseKeywordPrefixExpression(NodeKind.ComptimeExpression)
 		TokenKind.NosuspendKeyword -> parseKeywordPrefixExpression(NodeKind.NosuspendExpression)
 
-		else -> parseTypeOrInitializer()
+		else -> parseTypeOrInitializer(allowInitializer)
 	}
 }
 
@@ -133,11 +138,11 @@ private fun ParserState.parseJumpExpression(kind: NodeKind) = node(kind) {
 	}
 }
 
-private fun ParserState.parseTypeOrInitializer() {
+private fun ParserState.parseTypeOrInitializer(allowInitializer: Boolean) {
 	val mark = start()
 	parseTypeExpression()
 
-	if (current() == TokenKind.LeftBrace) {
+	if (allowInitializer && current() == TokenKind.LeftBrace) {
 		parseInitListBody()
 		finish(mark, NodeKind.InitializerExpression)
 	}
@@ -370,6 +375,8 @@ private fun ParserState.parsePrimaryTypeExpression() {
 		TokenKind.LeftParen -> parseGroupedExpression()
 
 		TokenKind.FnKeyword -> parseFnType()
+
+		TokenKind.IfKeyword -> parseIf(BranchMode.TypeExpression)
 
 		TokenKind.ComptimeKeyword -> node(NodeKind.ComptimeExpression) {
 			bump() // 'comptime'

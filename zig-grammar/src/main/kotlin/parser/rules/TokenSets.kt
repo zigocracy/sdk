@@ -38,6 +38,10 @@ internal val PREFIX_EXPR_OPS: TokenSet = TokenSet.of(
 	TokenKind.TryKeyword,
 )
 
+internal val CONTROL_FLOW_KEYWORDS: TokenSet = TokenSet.of(
+	TokenKind.IfKeyword,
+)
+
 internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.Identifier,
 	TokenKind.BlankIdentifier,
@@ -60,7 +64,7 @@ internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.FnKeyword,
 	TokenKind.ComptimeKeyword,
 	TokenKind.NosuspendKeyword,
-) + PREFIX_EXPR_OPS + JUMP_KEYWORDS
+) + PREFIX_EXPR_OPS + JUMP_KEYWORDS + CONTROL_FLOW_KEYWORDS
 
 internal val PARAM_START: TokenSet = TokenSet.of(
 	TokenKind.DocComment,
@@ -104,6 +108,6 @@ internal val BLOCK_MODIFIER_KEYWORDS: TokenSet = TokenSet.of(
 )
 
 internal val STATEMENT_SYNC: TokenSet =
-	VAR_KEYWORDS + JUMP_KEYWORDS + DEFER_KEYWORDS + BLOCK_MODIFIER_KEYWORDS + TokenSet.of(
+	VAR_KEYWORDS + JUMP_KEYWORDS + DEFER_KEYWORDS + BLOCK_MODIFIER_KEYWORDS + CONTROL_FLOW_KEYWORDS + TokenSet.of(
 		TokenKind.LeftBrace,
 	)

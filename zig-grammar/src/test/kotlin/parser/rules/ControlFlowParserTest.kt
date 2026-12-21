@@ -1,0 +1,590 @@
+package com.zigocracy.sdk.zig.parser.rules
+
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.parser.assertExprTree
+import com.zigocracy.sdk.zig.parser.assertNoDiagnostics
+import com.zigocracy.sdk.zig.parser.assertSingleDiagnostic
+import com.zigocracy.sdk.zig.parser.assertTree
+import com.zigocracy.sdk.zig.syntax.TokenKind
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+
+class ControlFlowParserTest {
+
+	@Nested
+	inner class IfStatements {
+
+		@Test
+		fun `parses if with block, pointer payload, and else error payload`() {
+			val source = """
+				{
+				    if (opt) |*val| {
+				        val.* += 1;
+				    } else |err| {
+				        handle(err);
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "opt"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Asterisk "*"
+					      Identifier "val"
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        Assignment
+					          DereferenceExpression
+					            IdentifierExpression
+					              Identifier "val"
+					            PtrDereference ".*"
+					          PlusAssign "+="
+					          LiteralExpression
+					            IntegerLiteral "1"
+					        Semicolon ";"
+					      RightBrace "}"
+					    ElseKeyword "else"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier "err"
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "handle"
+					          ArgumentList
+					            LeftParen "("
+					            IdentifierExpression
+					              Identifier "err"
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses single-statement if, if-else, and else-if chains`() {
+			val source = """
+				{
+				    if (a) x = 1;
+				    if (a) x = 1 else if (b) y = 2 else z = 3;
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "a"
+					    RightParen ")"
+					    ExpressionStatement
+					      Assignment
+					        IdentifierExpression
+					          Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					      Semicolon ";"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "a"
+					    RightParen ")"
+					    Assignment
+					      IdentifierExpression
+					        Identifier "x"
+					      Assign "="
+					      LiteralExpression
+					        IntegerLiteral "1"
+					    ElseKeyword "else"
+					    IfExpression
+					      IfKeyword "if"
+					      LeftParen "("
+					      IdentifierExpression
+					        Identifier "b"
+					      RightParen ")"
+					      Assignment
+					        IdentifierExpression
+					          Identifier "y"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "2"
+					      ElseKeyword "else"
+					      ExpressionStatement
+					        Assignment
+					          IdentifierExpression
+					            Identifier "z"
+					          Assign "="
+					          LiteralExpression
+					            IntegerLiteral "3"
+					        Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses typed initializer inside a block and inside an if condition`() {
+			val source = """
+				{
+				    if ((Point{ .x = 1 }).x == 1) {
+				        const p = Point{ .x = 2 };
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    BinaryExpression
+					      FieldAccessExpression
+					        GroupedExpression
+					          LeftParen "("
+					          InitializerExpression
+					            IdentifierExpression
+					              Identifier "Point"
+					            LeftBrace "{"
+					            FieldInitializer
+					              Dot "."
+					              Identifier "x"
+					              Assign "="
+					              LiteralExpression
+					                IntegerLiteral "1"
+					            RightBrace "}"
+					          RightParen ")"
+					        Dot "."
+					        Identifier "x"
+					      Equals "=="
+					      LiteralExpression
+					        IntegerLiteral "1"
+					    RightParen ")"
+					    Block
+					      LeftBrace "{"
+					      VarDeclaration
+					        ConstKeyword "const"
+					        Identifier "p"
+					        Assign "="
+					        InitializerExpression
+					          IdentifierExpression
+					            Identifier "Point"
+					          LeftBrace "{"
+					          FieldInitializer
+					            Dot "."
+					            Identifier "x"
+					            Assign "="
+					            LiteralExpression
+					              IntegerLiteral "2"
+					          RightBrace "}"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `separates statement-level if block from trailing catch while allowing parenthesized if`() {
+			val parenthesized = assertExprTree(
+				source = "{ (if (a) x else y) catch |e| handle(e); }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    BinaryExpression
+					      GroupedExpression
+					        LeftParen "("
+					        IfExpression
+					          IfKeyword "if"
+					          LeftParen "("
+					          IdentifierExpression
+					            Identifier "a"
+					          RightParen ")"
+					          IdentifierExpression
+					            Identifier "x"
+					          ElseKeyword "else"
+					          IdentifierExpression
+					            Identifier "y"
+					        RightParen ")"
+					      CatchKeyword "catch"
+					      Payload
+					        BitwiseOr "|"
+					        Identifier "e"
+					        BitwiseOr "|"
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "handle"
+					        ArgumentList
+					          LeftParen "("
+					          IdentifierExpression
+					            Identifier "e"
+					          RightParen ")"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(parenthesized)
+
+			val unparenthesizedSource = "{ if (a) {} catch |e| handle(e); }"
+			val unparenthesized = assertExprTree(
+				source = unparenthesizedSource,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "a"
+					    RightParen ")"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+					  UnexpectedTokens
+					    CatchKeyword "catch"
+					    BitwiseOr "|"
+					    Identifier "e"
+					    BitwiseOr "|"
+					    Identifier "handle"
+					    LeftParen "("
+					    Identifier "e"
+					    RightParen ")"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = unparenthesized,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.CatchKeyword),
+				startOffset = unparenthesizedSource.indexOf("catch"),
+				width = "catch |e| handle(e);".length,
+			)
+		}
+	}
+
+	@Nested
+	inner class IfExpressions {
+
+		@Test
+		fun `parses if value expressions with payloads`() {
+			val stream = assertTree(
+				source = "const x = if (opt) |v| v + 1 else 0;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    IfExpression
+					      IfKeyword "if"
+					      LeftParen "("
+					      IdentifierExpression
+					        Identifier "opt"
+					      RightParen ")"
+					      Payload
+					        BitwiseOr "|"
+					        Identifier "v"
+					        BitwiseOr "|"
+					      BinaryExpression
+					        IdentifierExpression
+					          Identifier "v"
+					        Plus "+"
+					        LiteralExpression
+					          IntegerLiteral "1"
+					      ElseKeyword "else"
+					      LiteralExpression
+					        IntegerLiteral "0"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses if in function return type position`() {
+			val stream = assertTree(
+				source = "fn pick() if (cond) u32 else i32 {}",
+				expectedTree = """
+					File
+					  FnDeclaration
+					    FnKeyword "fn"
+					    Identifier "pick"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    IfExpression
+					      IfKeyword "if"
+					      LeftParen "("
+					      IdentifierExpression
+					        Identifier "cond"
+					      RightParen ")"
+					      IdentifierExpression
+					        Identifier "u32"
+					      ElseKeyword "else"
+					      IdentifierExpression
+					        Identifier "i32"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+	}
+
+	@Nested
+	inner class IfRecovery {
+
+		@Test
+		fun `recovers when condition parentheses are omitted`() {
+			val bothMissing = "{ if flag { work(); } }"
+			val stream = assertExprTree(
+				source = bothMissing,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen [synthetic]
+					    IdentifierExpression
+					      Identifier "flag"
+					    RightParen [synthetic]
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "work"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertEquals(
+				listOf(
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightParen),
+				),
+				stream.diagnostics.map { it.code },
+			)
+			assertEquals("{ if".length, stream.diagnostics[0].startOffset)
+			assertEquals("{ if flag".length, stream.diagnostics[1].startOffset)
+
+			val binaryWithoutParens = "{ if a == b { work(); } }"
+			val binaryStream = assertExprTree(
+				source = binaryWithoutParens,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen [synthetic]
+					    BinaryExpression
+					      IdentifierExpression
+					        Identifier "a"
+					      Equals "=="
+					      IdentifierExpression
+					        Identifier "b"
+					    RightParen [synthetic]
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "work"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertEquals(
+				listOf(
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightParen),
+				),
+				binaryStream.diagnostics.map { it.code },
+			)
+			assertEquals("{ if".length, binaryStream.diagnostics[0].startOffset)
+			assertEquals("{ if a == b".length, binaryStream.diagnostics[1].startOffset)
+		}
+
+		@Test
+		fun `recovers from empty condition, empty branches, and missing semicolon`() {
+			val emptyCondition = assertExprTree(
+				source = "{ if () {} }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    PlaceholderExpression
+					    RightParen ")"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyCondition,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ if (".length,
+			)
+
+			val emptyThen = assertExprTree(
+				source = "{ if (true) ; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "true"
+					    RightParen ")"
+					    ExpressionStatement
+					      PlaceholderExpression
+					      Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyThen,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ if (true)".length,
+			)
+
+			val emptyElse = assertExprTree(
+				source = "{ if (true) x = 1 else ; }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "true"
+					    RightParen ")"
+					    Assignment
+					      IdentifierExpression
+					        Identifier "x"
+					      Assign "="
+					      LiteralExpression
+					        IntegerLiteral "1"
+					    ElseKeyword "else"
+					    ExpressionStatement
+					      PlaceholderExpression
+					      Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyElse,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ if (true) x = 1 else".length,
+			)
+
+			val missingSemicolon = assertExprTree(
+				source = "{ if (cond) x = 1 }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "cond"
+					    RightParen ")"
+					    ExpressionStatement
+					      Assignment
+					        IdentifierExpression
+					          Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					      Semicolon [synthetic]
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingSemicolon,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon),
+				startOffset = "{ if (cond) x = 1".length,
+			)
+		}
+
+		@Test
+		fun `recovers from unfinished pointer payload`() {
+			val source = "{ if (opt) |* { work(); } }"
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  IfExpression
+					    IfKeyword "if"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "opt"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Asterisk "*"
+					      Identifier [synthetic]
+					      BitwiseOr [synthetic]
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "work"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = "{ if (opt) |*".length,
+			)
+		}
+	}
+}

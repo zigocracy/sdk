@@ -213,6 +213,7 @@ enum class NodeKind : SyntaxKind {
 	ResumeExpression,
 	ComptimeExpression,
 	NosuspendExpression,
+	IfExpression,
 	PlaceholderExpression,
 	// endregion
 
