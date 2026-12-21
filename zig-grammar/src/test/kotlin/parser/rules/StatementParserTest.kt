@@ -2103,5 +2103,66 @@ class StatementParserTest {
 				width = "== ;".length,
 			)
 		}
+
+		@Test
+		fun `preserves following statement and next function after unclosed parens in unexpected tokens`() {
+			val source = """
+				fn broken() void {
+				    == ((1, 2;
+				    const x = 10;
+				}
+				pub fn ok() void {}
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  FnDeclaration
+					    FnKeyword "fn"
+					    Identifier "broken"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    IdentifierExpression
+					      Identifier "void"
+					    Block
+					      LeftBrace "{"
+					      UnexpectedTokens
+					        Equals "=="
+					        LeftParen "("
+					        LeftParen "("
+					        IntegerLiteral "1"
+					        Comma ","
+					        IntegerLiteral "2"
+					        Semicolon ";"
+					      VarDeclaration
+					        ConstKeyword "const"
+					        Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "10"
+					        Semicolon ";"
+					      RightBrace "}"
+					  FnDeclaration
+					    PubKeyword "pub"
+					    FnKeyword "fn"
+					    Identifier "ok"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    IdentifierExpression
+					      Identifier "void"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Equals),
+				startOffset = source.indexOf("=="),
+				width = "== ((1, 2;".length,
+			)
+		}
 	}
 }

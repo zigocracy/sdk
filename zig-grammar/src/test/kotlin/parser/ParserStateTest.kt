@@ -592,6 +592,70 @@ class ParserStateTest {
 			assertEquals("(1, 2)".length, diagnostic.width)
 		}
 
+		private fun assertSkippedSpan(
+			source: String,
+			expectedSkipped: String,
+			expectedNext: TokenKind?,
+			recoveryStop: TokenSet,
+		) {
+			val state = stateOf(source)
+			val root = state.startRoot()
+			state.wrapUnexpectedTokens(recoveryStop)
+			assertEquals(expectedNext, state.current())
+			while (!state.atEnd()) state.bump()
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(1, stream.diagnostics.size)
+			assertEquals(expectedSkipped.length, stream.diagnostics.single().width)
+		}
+
+		@Test
+		fun `resets unclosed parens on semicolon and resumes on next statement`() {
+			assertSkippedSpan(
+				source = "== ((1, 2; const y;",
+				expectedSkipped = "== ((1, 2;",
+				expectedNext = TokenKind.ConstKeyword,
+				recoveryStop = TokenSet.of(TokenKind.RightBrace, TokenKind.ConstKeyword),
+			)
+		}
+
+		@Test
+		fun `stops unclosed parens at enclosing right brace and top-level pub`() {
+			assertSkippedSpan(
+				source = "== ((1, 2 } pub",
+				expectedSkipped = "== ((1, 2",
+				expectedNext = TokenKind.RightBrace,
+				recoveryStop = TokenSet.of(TokenKind.RightBrace, TokenKind.PubKeyword),
+			)
+			assertSkippedSpan(
+				source = "== ((1, 2\npub const y;",
+				expectedSkipped = "== ((1, 2",
+				expectedNext = TokenKind.PubKeyword,
+				recoveryStop = TokenSet.of(TokenKind.PubKeyword, TokenKind.ConstKeyword),
+			)
+		}
+
+		@Test
+		fun `tracks paren, bracket, and brace depths independently`() {
+			assertSkippedSpan(
+				source = "== (1, 2] ) const y;",
+				expectedSkipped = "== (1, 2] )",
+				expectedNext = TokenKind.ConstKeyword,
+				recoveryStop = TokenSet.of(TokenKind.RightParen, TokenKind.ConstKeyword),
+			)
+		}
+
+		@Test
+		fun `keeps semicolons inside nested braces intact while skipping`() {
+			assertSkippedSpan(
+				source = "== ({ const a = 1; }) const y;",
+				expectedSkipped = "== ({ const a = 1; })",
+				expectedNext = TokenKind.ConstKeyword,
+				recoveryStop = TokenSet.of(TokenKind.RightParen, TokenKind.ConstKeyword),
+			)
+		}
+
 		@Test
 		fun `repeatUntil terminates even when parseElement consumes nothing`() {
 			val source = "foo bar"

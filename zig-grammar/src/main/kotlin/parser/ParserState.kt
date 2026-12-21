@@ -393,12 +393,14 @@ internal class ParserState(private val stream: TextStream) {
 	}
 
 	/**
-	 * Repeatedly runs [parseElement] until EOF, a token in [stop], or an outer recovery barrier.
+	 * Repeatedly calls [parseElement] until EOF, a token in [stop], or an outer barrier.
 	 *
-	 * If an iteration consumes no tokens, consecutive unexpected tokens are wrapped in a single
-	 * [NodeKind.UnexpectedTokens] node and [DiagnosticCode.ParserError.UnexpectedToken] is
-	 * reported. Wrapping stops at [stop], [syncOn], or an outer barrier, keeping nested bracket
-	 * pairs (`()`, `[]`, `{}`) intact.
+	 * If an iteration consumes no tokens, `repeatUntil` skips the unexpected tokens and reports
+	 * [DiagnosticCode.ParserError.UnexpectedToken]. Skipping stops at the next token in [stop],
+	 * [syncOn], or an outer barrier.
+	 *
+	 * @param stop Closing tokens that end this construct (for example, `}` or `)`).
+	 * @param syncOn Tokens that can start the next element during error recovery.
 	 *
 	 * ```kotlin
 	 * state.repeatUntil(
@@ -432,22 +434,15 @@ internal class ParserState(private val stream: TextStream) {
 		val mark = start()
 		val errorStart = builder.currentOffset
 		var lastUnexpectedEnd = errorStart
-		var bracketDepth = 0
+		val balance = DelimiterBalance()
 
 		while (true) {
 			val kind = current() ?: break
-			if (bracketDepth == 0 && kind in recoveryStop) break
+			if (kind in recoveryStop && balance.canStopAt(kind)) break
 
 			val token = consumeNextToken() ?: break
 			lastUnexpectedEnd = builder.currentOffset
-
-			when (token.event.kind) {
-				TokenKind.LeftParen, TokenKind.LeftBrace, TokenKind.LeftBracket -> bracketDepth++
-				TokenKind.RightParen, TokenKind.RightBrace, TokenKind.RightBracket -> {
-					if (bracketDepth > 0) bracketDepth--
-				}
-				else -> {}
-			}
+			balance.track(token.event.kind)
 		}
 
 		finish(mark, NodeKind.UnexpectedTokens)
@@ -493,5 +488,54 @@ internal class ParserState(private val stream: TextStream) {
 		// Tokenizer reads through a read-only TextReader, so we advance the stream here.
 		stream.advance(next.event.width)
 		return next
+	}
+}
+
+/**
+ * Tracks `()`, `[]`, and `{}` nesting independently while skipping unexpected tokens.
+ *
+ * Outside `{}` braces, strong boundaries (`}`, `;`, `pub`, `export`, `test`) can still stop
+ * recovery even when `(` or `[` is left unclosed, and `;` resets unclosed `(`/`[` depth because
+ * Zig never allows a bare `;` directly inside parentheses or brackets.
+ */
+private class DelimiterBalance {
+	private var parens = 0
+	private var brackets = 0
+	private var braces = 0
+
+	fun canStopAt(kind: TokenKind): Boolean = when {
+		braces > 0 -> false
+		parens == 0 && brackets == 0 -> true
+		else -> kind in STRONG_BOUNDARIES
+	}
+
+	fun track(kind: TokenKind) {
+		when (kind) {
+			TokenKind.LeftParen -> parens++
+			TokenKind.RightParen -> if (parens > 0) parens--
+			TokenKind.LeftBracket -> brackets++
+			TokenKind.RightBracket -> if (brackets > 0) brackets--
+			TokenKind.LeftBrace -> braces++
+			TokenKind.RightBrace -> if (braces > 0) braces--
+			TokenKind.Semicolon -> if (braces == 0) {
+				parens = 0
+				brackets = 0
+			}
+
+			else -> Unit
+		}
+	}
+
+	private companion object {
+		// Tokens that cannot legally appear inside `(...)` or `[...]` when outside `{}` braces.
+		// `const`, `fn`, and `extern` are intentionally excluded because types such as `*const u8`,
+		// `fn () void`, and `extern struct` are valid inside parentheses.
+		val STRONG_BOUNDARIES = TokenSet.of(
+			TokenKind.RightBrace,
+			TokenKind.Semicolon,
+			TokenKind.PubKeyword,
+			TokenKind.ExportKeyword,
+			TokenKind.TestKeyword,
+		)
 	}
 }
