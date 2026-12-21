@@ -255,4 +255,165 @@ class ContainerParserTest {
 			)
 		}
 	}
+
+	@Nested
+	inner class OpaqueTypes {
+
+		@Test
+		fun `parses empty opaque type and pointer to opaque`() {
+			val source = """
+				const Handle = opaque {};
+				const Ptr = *opaque {};
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Handle"
+					    Assign "="
+					    OpaqueType
+					      OpaqueKeyword "opaque"
+					      LeftBrace "{"
+					      RightBrace "}"
+					    Semicolon ";"
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Ptr"
+					    Assign "="
+					    PointerType
+					      Asterisk "*"
+					      OpaqueType
+					        OpaqueKeyword "opaque"
+					        LeftBrace "{"
+					        RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses opaque type with container doc comments and member declarations`() {
+			val source = """
+				const File = opaque {
+				    //! Opaque OS file handle.
+				    pub const invalid = 0;
+				    pub fn close(self: *File) void {}
+				};
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "File"
+					    Assign "="
+					    OpaqueType
+					      OpaqueKeyword "opaque"
+					      LeftBrace "{"
+					      TopLevelDocComment "//! Opaque OS file handle."
+					      VarDeclaration
+					        PubKeyword "pub"
+					        ConstKeyword "const"
+					        Identifier "invalid"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "0"
+					        Semicolon ";"
+					      FnDeclaration
+					        PubKeyword "pub"
+					        FnKeyword "fn"
+					        Identifier "close"
+					        ParameterList
+					          LeftParen "("
+					          Parameter
+					            Identifier "self"
+					            Colon ":"
+					            PointerType
+					              Asterisk "*"
+					              IdentifierExpression
+					                Identifier "File"
+					          RightParen ")"
+					        IdentifierExpression
+					          Identifier "void"
+					        Block
+					          LeftBrace "{"
+					          RightBrace "}"
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `recovers when opaque omits braces or contains stray tokens`() {
+			val missingBraces = assertTree(
+				source = "const Handle = opaque;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Handle"
+					    Assign "="
+					    OpaqueType
+					      OpaqueKeyword "opaque"
+					      LeftBrace [synthetic]
+					      RightBrace [synthetic]
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingBraces,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftBrace),
+				startOffset = "const Handle = opaque".length,
+			)
+
+			val straySource = """
+				const Handle = opaque {
+				    123;
+				    pub fn close() void {}
+				};
+			""".trimIndent()
+			val stray = assertTree(
+				source = straySource,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Handle"
+					    Assign "="
+					    OpaqueType
+					      OpaqueKeyword "opaque"
+					      LeftBrace "{"
+					      UnexpectedTokens
+					        IntegerLiteral "123"
+					        Semicolon ";"
+					      FnDeclaration
+					        PubKeyword "pub"
+					        FnKeyword "fn"
+					        Identifier "close"
+					        ParameterList
+					          LeftParen "("
+					          RightParen ")"
+					        IdentifierExpression
+					          Identifier "void"
+					        Block
+					          LeftBrace "{"
+					          RightBrace "}"
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stray,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.IntegerLiteral),
+				startOffset = straySource.indexOf("123"),
+				width = "123;".length,
+			)
+		}
+	}
 }

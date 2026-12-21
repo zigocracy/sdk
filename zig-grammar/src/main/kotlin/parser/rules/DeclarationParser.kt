@@ -31,12 +31,14 @@ private val COMMA = TokenSet.of(TokenKind.Comma)
  * Parses container-level doc comments and member declarations up to [stop] (or EOF).
  */
 internal fun ParserState.parseContainerMembers(stop: TokenSet = TokenSet.EMPTY) {
-	while (current() == TokenKind.TopLevelDocComment) {
-		bump()
-	}
+	withIsolatedBarriers {
+		while (current() == TokenKind.TopLevelDocComment) {
+			bump()
+		}
 
-	repeatUntil(stop = stop, syncOn = CONTAINER_MEMBER_SYNC) {
-		parseContainerMember()
+		repeatUntil(stop = stop, syncOn = CONTAINER_MEMBER_SYNC) {
+			parseContainerMember()
+		}
 	}
 }
 

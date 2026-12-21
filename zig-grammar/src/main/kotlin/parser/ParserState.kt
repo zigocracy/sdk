@@ -297,6 +297,21 @@ internal class ParserState(private val stream: TextStream) {
 	}
 
 	/**
+	 * Runs [block] with an empty barrier set, then restores the previous barriers.
+	 *
+	 * Use this for nested scopes where enclosing barriers like `;` or `,` should not apply.
+	 */
+	inline fun <T> withIsolatedBarriers(block: () -> T): T {
+		val previous = activeBarriers
+		activeBarriers = TokenSet.EMPTY
+		return try {
+			block()
+		} finally {
+			activeBarriers = previous
+		}
+	}
+
+	/**
 	 * Consumes a required [kind] token, recovering locally if the next token does not match:
 	 * - If the current token matches [kind], consumes it normally.
 	 * - If [kind] immediately follows a single token outside the active barriers, wraps that

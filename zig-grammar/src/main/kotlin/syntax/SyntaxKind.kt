@@ -229,6 +229,7 @@ enum class NodeKind : SyntaxKind {
 	AnyframeType,
 	FnType,
 	ErrorSetType,
+	OpaqueType,
 	// endregion
 
 	// region Clauses

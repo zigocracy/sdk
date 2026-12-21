@@ -68,6 +68,7 @@ internal val TYPE_START: TokenSet = TokenSet.of(
 	TokenKind.LeftBracket,
 	TokenKind.FnKeyword,
 	TokenKind.ComptimeKeyword,
+	TokenKind.OpaqueKeyword,
 ) + CONTROL_FLOW_KEYWORDS
 
 internal val EXPRESSION_START: TokenSet = TYPE_START + PREFIX_EXPR_OPS + JUMP_KEYWORDS + TokenSet.of(

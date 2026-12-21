@@ -34,3 +34,13 @@ private fun ParserState.parseErrorSetMember() = node(NodeKind.ErrorSetMember) {
 	}
 	expect(TokenKind.Identifier)
 }
+
+/**
+ * Parses an `opaque` container type (`opaque { ContainerMembers }`).
+ */
+internal fun ParserState.parseOpaqueType() = node(NodeKind.OpaqueType) {
+	bump() // 'opaque'
+	inBraces {
+		parseContainerMembers(stop = RIGHT_BRACE)
+	}
+}

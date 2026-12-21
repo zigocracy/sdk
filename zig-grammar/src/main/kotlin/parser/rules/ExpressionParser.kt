@@ -419,6 +419,8 @@ private fun ParserState.parsePrimaryTypeExpression() {
 			}
 		}
 
+		TokenKind.OpaqueKeyword -> parseOpaqueType()
+
 		TokenKind.UnreachableKeyword -> node(NodeKind.UnreachableExpression) {
 			bump()
 		}
