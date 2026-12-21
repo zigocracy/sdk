@@ -1369,5 +1369,44 @@ class ControlFlowParserTest {
 				startOffset = midEditCapture.indexOf('*') + 1,
 			)
 		}
+
+		@Test
+		fun `preserves loop body when payload is unclosed before block`() {
+			val source = "{ for (items) | { work(); } }"
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "items"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier [synthetic]
+					      BitwiseOr [synthetic]
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "work"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = source.indexOf('|') + 1,
+			)
+		}
 	}
 }

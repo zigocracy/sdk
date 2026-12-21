@@ -45,7 +45,7 @@ internal val CONTROL_FLOW_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.InlineKeyword,
 )
 
-internal val EXPRESSION_START: TokenSet = TokenSet.of(
+internal val TYPE_START: TokenSet = TokenSet.of(
 	TokenKind.Identifier,
 	TokenKind.BlankIdentifier,
 	TokenKind.IntegerLiteral,
@@ -63,11 +63,14 @@ internal val EXPRESSION_START: TokenSet = TokenSet.of(
 	TokenKind.Asterisk,
 	TokenKind.Repeat,
 	TokenKind.LeftBracket,
-	TokenKind.LeftBrace,
 	TokenKind.FnKeyword,
 	TokenKind.ComptimeKeyword,
+) + CONTROL_FLOW_KEYWORDS
+
+internal val EXPRESSION_START: TokenSet = TYPE_START + PREFIX_EXPR_OPS + JUMP_KEYWORDS + TokenSet.of(
+	TokenKind.LeftBrace,
 	TokenKind.NosuspendKeyword,
-) + PREFIX_EXPR_OPS + JUMP_KEYWORDS + CONTROL_FLOW_KEYWORDS
+)
 
 internal val PARAM_START: TokenSet = TokenSet.of(
 	TokenKind.DocComment,
@@ -75,7 +78,7 @@ internal val PARAM_START: TokenSet = TokenSet.of(
 	TokenKind.ComptimeKeyword,
 	TokenKind.AnytypeKeyword,
 	TokenKind.Ellipsis,
-) + EXPRESSION_START
+) + TYPE_START
 
 internal val COMPOUND_ASSIGN_OPS: TokenSet = TokenSet.of(
 	TokenKind.PlusAssign,

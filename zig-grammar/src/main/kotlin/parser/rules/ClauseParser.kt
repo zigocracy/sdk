@@ -41,7 +41,7 @@ internal fun ParserState.parsePayload(
 }
 
 private fun ParserState.parsePayloadList(allowPointer: Boolean) {
-	if (current() == TokenKind.BitwiseOr) {
+	if (current() !in PAYLOAD_ITEM_START) {
 		expect(TokenKind.Identifier)
 		return
 	}

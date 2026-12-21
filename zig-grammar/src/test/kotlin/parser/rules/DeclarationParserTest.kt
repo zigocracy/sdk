@@ -546,5 +546,47 @@ class DeclarationParserTest {
 				width = 1,
 			)
 		}
+
+		@Test
+		fun `recovers when a non-type keyword appears inside a parameter list`() {
+			val source = "fn foo(a: u32, break, b: u32) void {}"
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  FnDeclaration
+					    FnKeyword "fn"
+					    Identifier "foo"
+					    ParameterList
+					      LeftParen "("
+					      Parameter
+					        Identifier "a"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "u32"
+					      Comma ","
+					      UnexpectedTokens
+					        BreakKeyword "break"
+					        Comma ","
+					      Parameter
+					        Identifier "b"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "u32"
+					      RightParen ")"
+					    IdentifierExpression
+					      Identifier "void"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.BreakKeyword),
+				startOffset = source.indexOf("break"),
+				width = "break,".length,
+			)
+		}
 	}
 }

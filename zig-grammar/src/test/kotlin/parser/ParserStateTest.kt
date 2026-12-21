@@ -676,5 +676,22 @@ class ParserStateTest {
 				stream.diagnostics.single().code
 			)
 		}
+
+		@Test
+		fun `repeatUntil consumes at least one token when stalled on a sync token`() {
+			val source = "foo bar"
+			val state = stateOf(source)
+			val identSync = TokenSet.of(TokenKind.Identifier)
+
+			val root = state.startRoot()
+			state.repeatUntil(stop = TokenSet.EMPTY, syncOn = identSync) {
+				// Deliberately consume nothing even though current() is in syncOn
+			}
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertTrue(state.atEnd())
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(2, stream.events.count { it is NodeEvent && it.kind == NodeKind.UnexpectedTokens })
+		}
 	}
 }

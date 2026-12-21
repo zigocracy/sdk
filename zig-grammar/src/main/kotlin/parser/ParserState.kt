@@ -436,14 +436,12 @@ internal class ParserState(private val stream: TextStream) {
 		var lastUnexpectedEnd = errorStart
 		val balance = DelimiterBalance()
 
-		while (true) {
-			val kind = current() ?: break
-			if (kind in recoveryStop && balance.canStopAt(kind)) break
-
+		do {
 			val token = consumeNextToken() ?: break
 			lastUnexpectedEnd = builder.currentOffset
 			balance.track(token.event.kind)
-		}
+			val next = current() ?: break
+		} while (next !in recoveryStop || !balance.canStopAt(next))
 
 		finish(mark, NodeKind.UnexpectedTokens)
 		reportError(
