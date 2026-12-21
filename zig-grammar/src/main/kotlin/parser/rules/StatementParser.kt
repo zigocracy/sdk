@@ -26,11 +26,11 @@ internal fun ParserState.parseBlock() {
  * Finishes a [NodeKind.Block] after an optional [NodeKind.LabelDeclaration] has been parsed at [mark].
  */
 internal fun ParserState.finishBlock(mark: SyntaxStreamBuilder.StartMark) {
-	bump() // '{'
-	repeatUntil(stop = BLOCK_END, syncOn = STATEMENT_SYNC) {
-		parseStatement(blockLevel = true)
+	inBraces {
+		repeatUntil(stop = BLOCK_END, syncOn = STATEMENT_SYNC) {
+			parseStatement(blockLevel = true)
+		}
 	}
-	expect(TokenKind.RightBrace)
 	finish(mark, NodeKind.Block)
 }
 

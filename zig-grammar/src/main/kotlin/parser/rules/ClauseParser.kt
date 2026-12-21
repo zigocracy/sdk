@@ -152,14 +152,16 @@ internal fun ParserState.parseCallConv() = node(NodeKind.CallConv) {
  * Parses [block] inside `(...)`, emitting synthetic `(` and `)` without running [block] if the
  * opening parenthesis is missing.
  */
-internal inline fun ParserState.inParentheses(block: () -> Unit) {
-	if (!eat(TokenKind.LeftParen)) {
-		expect(TokenKind.LeftParen)
-		expect(TokenKind.RightParen)
-		return
-	}
-	block()
-	expect(TokenKind.RightParen)
+internal fun ParserState.inParentheses(block: () -> Unit) {
+	delimited(TokenKind.LeftParen, TokenKind.RightParen, block)
+}
+
+/**
+ * Parses [block] inside `{...}`, emitting synthetic `{` and `}` without running [block] if the
+ * opening brace is missing.
+ */
+internal fun ParserState.inBraces(block: () -> Unit) {
+	delimited(TokenKind.LeftBrace, TokenKind.RightBrace, block)
 }
 
 /**

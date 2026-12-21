@@ -693,5 +693,56 @@ class ParserStateTest {
 			assertEquals(source.length, stream.computeTotalWidth())
 			assertEquals(2, stream.events.count { it is NodeEvent && it.kind == NodeKind.UnexpectedTokens })
 		}
+
+		@Test
+		fun `delimited skips a stray token before opener and still parses body`() {
+			val source = "foo (bar)"
+			val state = stateOf(source)
+			var bodyRan = false
+
+			val root = state.startRoot()
+			state.delimited(TokenKind.LeftParen, TokenKind.RightParen) {
+				bodyRan = true
+				assertEquals(TokenKind.Identifier, state.current())
+				state.bump()
+			}
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertTrue(bodyRan)
+			assertTrue(state.atEnd())
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(1, stream.diagnostics.size)
+			assertEquals(
+				DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Identifier),
+				stream.diagnostics.single().code,
+			)
+		}
+
+		@Test
+		fun `delimited inserts synthetic pair on missing opener without stealing enclosing closer`() {
+			val source = ")"
+			val state = stateOf(source)
+			var bodyRan = false
+
+			val root = state.startRoot()
+			state.withBarrier(TokenSet.of(TokenKind.RightParen)) {
+				state.delimited(TokenKind.LeftParen, TokenKind.RightParen) {
+					bodyRan = true
+				}
+			}
+			assertEquals(TokenKind.RightParen, state.current())
+			state.bump()
+			val stream = state.finishRoot(root, NodeKind.File)
+
+			assertFalse(bodyRan)
+			assertEquals(source.length, stream.computeTotalWidth())
+			assertEquals(1, stream.diagnostics.size)
+			assertEquals(
+				DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+				stream.diagnostics.single().code,
+			)
+			val syntheticTokens = stream.events.filterIsInstance<TokenEvent>().filter { it.isSynthetic }
+			assertEquals(listOf(TokenKind.LeftParen, TokenKind.RightParen), syntheticTokens.map { it.kind })
+		}
 	}
 }

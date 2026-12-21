@@ -154,15 +154,15 @@ private fun ParserState.finishFor(mark: SyntaxStreamBuilder.StartMark, mode: Bra
 private fun ParserState.finishSwitch(mark: SyntaxStreamBuilder.StartMark) {
 	bump() // 'switch'
 	parseControlExpression()
-	expect(TokenKind.LeftBrace)
-	repeatUntil(stop = RIGHT_BRACE, syncOn = SWITCH_PRONG_START) {
-		if (current() !in SWITCH_PRONG_START) return@repeatUntil
-		withBarrier(SWITCH_PRONG_BARRIER) {
-			parseSwitchProng()
+	inBraces {
+		repeatUntil(stop = RIGHT_BRACE, syncOn = SWITCH_PRONG_START) {
+			if (current() !in SWITCH_PRONG_START) return@repeatUntil
+			withBarrier(SWITCH_PRONG_BARRIER) {
+				parseSwitchProng()
+			}
+			eatOrExpectComma(SWITCH_PRONG_START)
 		}
-		eatOrExpectComma(SWITCH_PRONG_START)
 	}
-	expect(TokenKind.RightBrace)
 	finish(mark, NodeKind.SwitchExpression)
 }
 

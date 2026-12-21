@@ -157,8 +157,7 @@ private fun ParserState.parseTypeOrInitializer(allowInitializer: Boolean) {
 	}
 }
 
-private fun ParserState.parseInitListBody() {
-	bump() // '{'
+private fun ParserState.parseInitListBody() = inBraces {
 	repeatUntil(stop = RIGHT_BRACE) {
 		if (current() !in EXPRESSION_START) return@repeatUntil
 		withBarrier(COMMA) {
@@ -173,7 +172,6 @@ private fun ParserState.parseInitListBody() {
 		}
 		eatOrExpectComma(EXPRESSION_START)
 	}
-	expect(TokenKind.RightBrace)
 }
 
 private fun ParserState.parseFieldInitializer() = node(NodeKind.FieldInitializer) {
@@ -438,9 +436,9 @@ private fun ParserState.parsePrimaryTypeExpression() {
 }
 
 private fun ParserState.parseGroupedExpression() = node(NodeKind.GroupedExpression) {
-	bump() // '('
-	withBarrier(RIGHT_PAREN) {
-		parseExpression()
+	inParentheses {
+		withBarrier(RIGHT_PAREN) {
+			parseExpression()
+		}
 	}
-	expect(TokenKind.RightParen)
 }

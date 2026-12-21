@@ -306,9 +306,37 @@ internal class ParserState(private val stream: TextStream) {
 	 *   and leaves the current token untouched.
 	 */
 	fun expect(kind: TokenKind) {
+		consumeRequired(kind)
+	}
+
+	/**
+	 * Parses [body] enclosed by [open] and [close].
+	 *
+	 * If a real [open] token is consumed (directly or after skipping a single stray token), runs
+	 * [body] and expects [close]. If [open] is missing, inserts synthetic [open] and [close] tokens
+	 * without running [body] or consuming an enclosing [close].
+	 *
+	 * @param open Opening delimiter token (for example, `(` or `{`).
+	 * @param close Closing delimiter token (for example, `)` or `}`).
+	 * @param body Content to parse inside the delimiters when [open] is present.
+	 */
+	fun delimited(
+		open: TokenKind,
+		close: TokenKind,
+		body: () -> Unit,
+	) {
+		if (consumeRequired(open)) {
+			body()
+			expect(close)
+		} else {
+			builder.addSyntheticToken(close)
+		}
+	}
+
+	private fun consumeRequired(kind: TokenKind): Boolean {
 		if (current() == kind) {
 			bump()
-			return
+			return true
 		}
 
 		val offending = current()
@@ -323,11 +351,12 @@ internal class ParserState(private val stream: TextStream) {
 				width = skipped.event.width,
 			)
 			bump()
-			return
+			return true
 		}
 
 		builder.addSyntheticToken(kind)
 		reportError(DiagnosticCode.ParserError.ExpectedToken(kind))
+		return false
 	}
 
 	/**
