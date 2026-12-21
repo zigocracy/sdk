@@ -13,10 +13,12 @@ private val ASSIGN_LHS_BARRIER = ASSIGN_OPS + TokenSet.of(TokenKind.Comma)
 
 /**
  * Parses a brace-delimited block of statements (`[label:] { Statement* }`).
+ *
+ * When [allowLabel] is `false`, a leading `label:` is not consumed.
  */
-internal fun ParserState.parseBlock() {
+internal fun ParserState.parseBlock(allowLabel: Boolean = true) {
 	val mark = start()
-	if (current() == TokenKind.Identifier && peek(1) == TokenKind.Colon) {
+	if (allowLabel && current() == TokenKind.Identifier && peek(1) == TokenKind.Colon) {
 		parseLabelDeclaration()
 	}
 	finishBlock(mark)

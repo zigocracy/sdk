@@ -27,6 +27,7 @@ internal val JUMP_KEYWORDS: TokenSet = TokenSet.of(
 internal val CONTAINER_MEMBER_SYNC: TokenSet = TokenSet.of(
 	TokenKind.DocComment,
 	TokenKind.FnKeyword,
+	TokenKind.TestKeyword,
 ) + VAR_KEYWORDS + DECL_MODIFIERS
 
 internal val PREFIX_EXPR_OPS: TokenSet = TokenSet.of(

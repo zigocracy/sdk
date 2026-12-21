@@ -41,6 +41,10 @@ internal fun ParserState.parseContainerMembers(stop: TokenSet = TokenSet.EMPTY) 
 }
 
 private fun ParserState.parseContainerMember() {
+	if (current() == TokenKind.TestKeyword) {
+		parseTestDeclaration()
+		return
+	}
 	if (current() !in CONTAINER_MEMBER_SYNC) return
 
 	val mark = start()
@@ -67,6 +71,14 @@ private fun ParserState.parseContainerMember() {
 			finish(mark, NodeKind.PlaceholderDeclaration)
 		}
 	}
+}
+
+private fun ParserState.parseTestDeclaration() = node(NodeKind.TestDeclaration) {
+	bump() // 'test'
+	if (current() == TokenKind.StringLiteral || current() == TokenKind.Identifier) {
+		bump()
+	}
+	parseBlock(allowLabel = false)
 }
 
 /**

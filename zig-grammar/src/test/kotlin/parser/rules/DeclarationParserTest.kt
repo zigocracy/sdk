@@ -589,4 +589,256 @@ class DeclarationParserTest {
 			)
 		}
 	}
+
+	@Nested
+	inner class TestDeclarations {
+
+		@Test
+		fun `parses anonymous, string-named, and identifier-named test declarations`() {
+			val source = """
+				test {
+				    const x = 1;
+				}
+				test "addition" {
+				    _ = 1 + 1;
+				}
+				test Foo {
+				    _ = Foo;
+				}
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  TestDeclaration
+					    TestKeyword "test"
+					    Block
+					      LeftBrace "{"
+					      VarDeclaration
+					        ConstKeyword "const"
+					        Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        Semicolon ";"
+					      RightBrace "}"
+					  TestDeclaration
+					    TestKeyword "test"
+					    StringLiteral "\"addition\""
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        Assignment
+					          IdentifierExpression
+					            BlankIdentifier "_"
+					          Assign "="
+					          BinaryExpression
+					            LiteralExpression
+					              IntegerLiteral "1"
+					            Plus "+"
+					            LiteralExpression
+					              IntegerLiteral "1"
+					        Semicolon ";"
+					      RightBrace "}"
+					  TestDeclaration
+					    TestKeyword "test"
+					    Identifier "Foo"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        Assignment
+					          IdentifierExpression
+					            BlankIdentifier "_"
+					          Assign "="
+					          IdentifierExpression
+					            Identifier "Foo"
+					        Semicolon ";"
+					      RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `recovers when test block is missing before the next declaration`() {
+			val namedSource = """
+				test "pending"
+				const x = 1;
+			""".trimIndent()
+			val namedStream = assertTree(
+				source = namedSource,
+				expectedTree = """
+					File
+					  TestDeclaration
+					    TestKeyword "test"
+					    StringLiteral "\"pending\""
+					    Block
+					      LeftBrace [synthetic]
+					      RightBrace [synthetic]
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = namedStream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftBrace),
+				startOffset = """test "pending"""".length,
+			)
+
+			val bareSource = """
+				test
+				fn helper() void {}
+			""".trimIndent()
+			val bareStream = assertTree(
+				source = bareSource,
+				expectedTree = """
+					File
+					  TestDeclaration
+					    TestKeyword "test"
+					    Block
+					      LeftBrace [synthetic]
+					      RightBrace [synthetic]
+					  FnDeclaration
+					    FnKeyword "fn"
+					    Identifier "helper"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    IdentifierExpression
+					      Identifier "void"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = bareStream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftBrace),
+				startOffset = "test".length,
+			)
+		}
+
+		@Test
+		fun `recovers when a stray token appears before the test block`() {
+			val source = "test 123 { const x = 1; }"
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  TestDeclaration
+					    TestKeyword "test"
+					    Block
+					      UnexpectedTokens
+					        IntegerLiteral "123"
+					      LeftBrace "{"
+					      VarDeclaration
+					        ConstKeyword "const"
+					        Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        Semicolon ";"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.IntegerLiteral),
+				startOffset = source.indexOf("123"),
+				width = "123".length,
+			)
+		}
+
+		@Test
+		fun `preserves test declaration when preceded by a doc comment or pub modifier`() {
+			val docSource = """
+				/// stray doc
+				test "foo" {}
+			""".trimIndent()
+			val docStream = assertTree(
+				source = docSource,
+				expectedTree = """
+					File
+					  PlaceholderDeclaration
+					    DocComment "/// stray doc"
+					  TestDeclaration
+					    TestKeyword "test"
+					    StringLiteral "\"foo\""
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = docStream,
+				code = DiagnosticCode.ParserError.ExpectedDeclaration,
+				startOffset = "/// stray doc".length,
+			)
+
+			val pubSource = """pub test "foo" {}"""
+			val pubStream = assertTree(
+				source = pubSource,
+				expectedTree = """
+					File
+					  PlaceholderDeclaration
+					    PubKeyword "pub"
+					  TestDeclaration
+					    TestKeyword "test"
+					    StringLiteral "\"foo\""
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = pubStream,
+				code = DiagnosticCode.ParserError.ExpectedDeclaration,
+				startOffset = "pub".length,
+			)
+		}
+
+		@Test
+		fun `closes an unclosed test block before a following test declaration`() {
+			val source = """
+				test "first" {
+				    const x = 1;
+				test "second" {}
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  TestDeclaration
+					    TestKeyword "test"
+					    StringLiteral "\"first\""
+					    Block
+					      LeftBrace "{"
+					      VarDeclaration
+					        ConstKeyword "const"
+					        Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        Semicolon ";"
+					      RightBrace [synthetic]
+					  TestDeclaration
+					    TestKeyword "test"
+					    StringLiteral "\"second\""
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightBrace),
+				startOffset = source.indexOf(';') + 1,
+			)
+		}
+	}
 }
