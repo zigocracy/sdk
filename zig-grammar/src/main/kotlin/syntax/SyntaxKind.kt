@@ -228,6 +228,7 @@ enum class NodeKind : SyntaxKind {
 	ArrayType,
 	AnyframeType,
 	FnType,
+	ErrorSetType,
 	// endregion
 
 	// region Clauses
@@ -240,6 +241,7 @@ enum class NodeKind : SyntaxKind {
 	ForRange,
 	SwitchProng,
 	SwitchRange,
+	ErrorSetMember,
 	ArgumentList,
 	ParameterList,
 	Parameter,

@@ -409,10 +409,14 @@ private fun ParserState.parsePrimaryTypeExpression() {
 			}
 		}
 
-		TokenKind.ErrorKeyword -> node(NodeKind.ErrorAccessExpression) {
-			bump() // 'error'
-			expect(TokenKind.Dot)
-			expect(TokenKind.Identifier)
+		TokenKind.ErrorKeyword -> if (peek(1) == TokenKind.LeftBrace) {
+			parseErrorSetType()
+		} else {
+			node(NodeKind.ErrorAccessExpression) {
+				bump() // 'error'
+				expect(TokenKind.Dot)
+				expect(TokenKind.Identifier)
+			}
 		}
 
 		TokenKind.UnreachableKeyword -> node(NodeKind.UnreachableExpression) {
