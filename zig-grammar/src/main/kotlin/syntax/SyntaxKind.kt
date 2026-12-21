@@ -187,6 +187,7 @@ enum class NodeKind : SyntaxKind {
 	VarDeclaration,
 	FnDeclaration,
 	TestDeclaration,
+	ComptimeDeclaration,
 	PlaceholderDeclaration,
 	// endregion
 

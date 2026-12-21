@@ -41,11 +41,17 @@ internal fun ParserState.parseContainerMembers(stop: TokenSet = TokenSet.EMPTY) 
 }
 
 private fun ParserState.parseContainerMember() {
-	if (current() == TokenKind.TestKeyword) {
-		parseTestDeclaration()
-		return
+	when (current()) {
+		TokenKind.TestKeyword -> {
+			parseTestDeclaration()
+			return
+		}
+		TokenKind.ComptimeKeyword -> {
+			parseComptimeDeclaration()
+			return
+		}
+		else -> if (current() !in CONTAINER_MEMBER_SYNC) return
 	}
-	if (current() !in CONTAINER_MEMBER_SYNC) return
 
 	val mark = start()
 
@@ -78,6 +84,11 @@ private fun ParserState.parseTestDeclaration() = node(NodeKind.TestDeclaration) 
 	if (current() == TokenKind.StringLiteral || current() == TokenKind.Identifier) {
 		bump()
 	}
+	parseBlock(allowLabel = false)
+}
+
+private fun ParserState.parseComptimeDeclaration() = node(NodeKind.ComptimeDeclaration) {
+	bump() // 'comptime'
 	parseBlock(allowLabel = false)
 }
 

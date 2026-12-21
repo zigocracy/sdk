@@ -841,4 +841,153 @@ class DeclarationParserTest {
 			)
 		}
 	}
+
+	@Nested
+	inner class ComptimeDeclarations {
+
+		@Test
+		fun `parses container-level comptime block declaration`() {
+			val source = """
+				comptime {
+				    const ok = true;
+				    _ = ok;
+				}
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  ComptimeDeclaration
+					    ComptimeKeyword "comptime"
+					    Block
+					      LeftBrace "{"
+					      VarDeclaration
+					        ConstKeyword "const"
+					        Identifier "ok"
+					        Assign "="
+					        IdentifierExpression
+					          Identifier "true"
+					        Semicolon ";"
+					      ExpressionStatement
+					        Assignment
+					          IdentifierExpression
+					            BlankIdentifier "_"
+					          Assign "="
+					          IdentifierExpression
+					            Identifier "ok"
+					        Semicolon ";"
+					      RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `recovers when comptime block is missing before the next declaration`() {
+			val source = """
+				comptime
+				const x = 1;
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  ComptimeDeclaration
+					    ComptimeKeyword "comptime"
+					    Block
+					      LeftBrace [synthetic]
+					      RightBrace [synthetic]
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "x"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftBrace),
+				startOffset = "comptime".length,
+			)
+		}
+
+		@Test
+		fun `recovers when a stray token appears before the comptime block`() {
+			val source = "comptime extra { const x = 1; }"
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  ComptimeDeclaration
+					    ComptimeKeyword "comptime"
+					    Block
+					      UnexpectedTokens
+					        Identifier "extra"
+					      LeftBrace "{"
+					      VarDeclaration
+					        ConstKeyword "const"
+					        Identifier "x"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					        Semicolon ";"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Identifier),
+				startOffset = source.indexOf("extra"),
+				width = "extra".length,
+			)
+		}
+
+		@Test
+		fun `preserves comptime declaration when preceded by a doc comment or pub modifier`() {
+			val docSource = """
+				/// stray doc
+				comptime {}
+			""".trimIndent()
+			val docStream = assertTree(
+				source = docSource,
+				expectedTree = """
+					File
+					  PlaceholderDeclaration
+					    DocComment "/// stray doc"
+					  ComptimeDeclaration
+					    ComptimeKeyword "comptime"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = docStream,
+				code = DiagnosticCode.ParserError.ExpectedDeclaration,
+				startOffset = "/// stray doc".length,
+			)
+
+			val pubSource = "pub comptime {}"
+			val pubStream = assertTree(
+				source = pubSource,
+				expectedTree = """
+					File
+					  PlaceholderDeclaration
+					    PubKeyword "pub"
+					  ComptimeDeclaration
+					    ComptimeKeyword "comptime"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = pubStream,
+				code = DiagnosticCode.ParserError.ExpectedDeclaration,
+				startOffset = "pub".length,
+			)
+		}
+	}
 }
