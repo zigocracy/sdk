@@ -48,6 +48,7 @@ internal fun ParserState.parseStatement(blockLevel: Boolean = false) {
 		current() == TokenKind.IfKeyword -> parseIf(BranchMode.Statement)
 		current() == TokenKind.WhileKeyword -> parseWhile(BranchMode.Statement)
 		current() == TokenKind.ForKeyword -> parseFor(BranchMode.Statement)
+		current() == TokenKind.SwitchKeyword -> parseSwitch()
 		current() == TokenKind.InlineKeyword -> parseInlineLoop(BranchMode.Statement)
 		isLabeledStart() -> parseLabeled(BranchMode.Statement)
 		current() == TokenKind.ComptimeKeyword -> parseComptimeStatement(blockLevel)
@@ -117,7 +118,7 @@ private fun ParserState.parseErrdeferStatement() = node(NodeKind.ErrdeferStateme
 private fun ParserState.parseExpressionStatement(allowVarBindings: Boolean = false) =
 	node(NodeKind.ExpressionStatement) {
 		withBarrier(SEMICOLON) {
-			parseAssignExpression(allowVarBindings)
+			parseAssignExpression(allowVarBindings = allowVarBindings)
 		}
 		expect(TokenKind.Semicolon)
 	}
@@ -136,20 +137,24 @@ private fun ParserState.parseBlockOrAssignStatement() {
 	}
 }
 
-internal fun ParserState.parseAssignExpression(allowVarBindings: Boolean = false) {
+/**
+ * Parses an expression, single assignment (`lhs = rhs`, `lhs += rhs`, ...), or when
+ * [allowDestructuring] is `true`, a comma-separated destructuring assignment.
+ */
+internal fun ParserState.parseAssignExpression(
+	allowDestructuring: Boolean = true,
+	allowVarBindings: Boolean = false,
+) {
 	val mark = start()
-	withBarrier(ASSIGN_LHS_BARRIER) {
+	withBarrier(if (allowDestructuring) ASSIGN_LHS_BARRIER else ASSIGN_OPS) {
 		parseExpression()
 	}
-	when (current()) {
-		TokenKind.Comma -> finishDestructuring(mark, allowVarBindings)
-		in ASSIGN_OPS -> {
-			bump()
-			parseExpression()
-			finish(mark, NodeKind.Assignment)
-		}
-
-		else -> Unit
+	if (allowDestructuring && current() == TokenKind.Comma) {
+		finishDestructuring(mark, allowVarBindings)
+	} else if (current() in ASSIGN_OPS) {
+		bump()
+		parseExpression()
+		finish(mark, NodeKind.Assignment)
 	}
 }
 

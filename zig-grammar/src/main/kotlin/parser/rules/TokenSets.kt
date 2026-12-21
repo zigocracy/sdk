@@ -42,6 +42,7 @@ internal val CONTROL_FLOW_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.IfKeyword,
 	TokenKind.WhileKeyword,
 	TokenKind.ForKeyword,
+	TokenKind.SwitchKeyword,
 	TokenKind.InlineKeyword,
 )
 

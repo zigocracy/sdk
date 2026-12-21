@@ -358,6 +358,7 @@ private fun ParserState.parsePrimaryTypeExpression() {
 	when (current()) {
 		TokenKind.WhileKeyword -> parseWhile(BranchMode.TypeExpression)
 		TokenKind.ForKeyword -> parseFor(BranchMode.TypeExpression)
+		TokenKind.SwitchKeyword -> parseSwitch()
 		TokenKind.InlineKeyword -> parseInlineLoop(BranchMode.TypeExpression)
 
 		TokenKind.Identifier -> if (isLabeledStart()) {

@@ -1409,4 +1409,323 @@ class ControlFlowParserTest {
 			)
 		}
 	}
+
+	@Nested
+	inner class SwitchExpressions {
+
+		@Test
+		fun `parses switch with ranges, trailing case comma, inline prong, payload, and assignment`() {
+			val source = """
+				{
+				    switch (tag) {
+				        0...9, 42, => |*v, idx| x += v.* + idx,
+				        inline else => |v| handle(v),
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  SwitchExpression
+					    SwitchKeyword "switch"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "tag"
+					    RightParen ")"
+					    LeftBrace "{"
+					    SwitchProng
+					      SwitchRange
+					        LiteralExpression
+					          IntegerLiteral "0"
+					        Ellipsis "..."
+					        LiteralExpression
+					          IntegerLiteral "9"
+					      Comma ","
+					      LiteralExpression
+					        IntegerLiteral "42"
+					      Comma ","
+					      FatArrow "=>"
+					      Payload
+					        BitwiseOr "|"
+					        Asterisk "*"
+					        Identifier "v"
+					        Comma ","
+					        Identifier "idx"
+					        BitwiseOr "|"
+					      Assignment
+					        IdentifierExpression
+					          Identifier "x"
+					        PlusAssign "+="
+					        BinaryExpression
+					          DereferenceExpression
+					            IdentifierExpression
+					              Identifier "v"
+					            PtrDereference ".*"
+					          Plus "+"
+					          IdentifierExpression
+					            Identifier "idx"
+					    Comma ","
+					    SwitchProng
+					      InlineKeyword "inline"
+					      ElseKeyword "else"
+					      FatArrow "=>"
+					      Payload
+					        BitwiseOr "|"
+					        Identifier "v"
+					        BitwiseOr "|"
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "handle"
+					        ArgumentList
+					          LeftParen "("
+					          IdentifierExpression
+					            Identifier "v"
+					          RightParen ")"
+					    Comma ","
+					    RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses labeled switch with continue and postfix access`() {
+			val source = """
+				const result = sw: switch (state) {
+				    .start => continue :sw .done,
+				    .done => value,
+				}.field;
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "result"
+					    Assign "="
+					    FieldAccessExpression
+					      SwitchExpression
+					        LabelDeclaration
+					          Identifier "sw"
+					          Colon ":"
+					        SwitchKeyword "switch"
+					        LeftParen "("
+					        IdentifierExpression
+					          Identifier "state"
+					        RightParen ")"
+					        LeftBrace "{"
+					        SwitchProng
+					          DotIdentifierExpression
+					            Dot "."
+					            Identifier "start"
+					          FatArrow "=>"
+					          ContinueExpression
+					            ContinueKeyword "continue"
+					            LabelReference
+					              Colon ":"
+					              Identifier "sw"
+					            DotIdentifierExpression
+					              Dot "."
+					              Identifier "done"
+					        Comma ","
+					        SwitchProng
+					          DotIdentifierExpression
+					            Dot "."
+					            Identifier "done"
+					          FatArrow "=>"
+					          IdentifierExpression
+					            Identifier "value"
+					        Comma ","
+					        RightBrace "}"
+					      Dot "."
+					      Identifier "field"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `separates statement-level switch from trailing catch while allowing parenthesized switch`() {
+			val parenthesized = assertExprTree(
+				source = "{ (switch (a) {}) catch |e| print(e); }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ExpressionStatement
+					    BinaryExpression
+					      GroupedExpression
+					        LeftParen "("
+					        SwitchExpression
+					          SwitchKeyword "switch"
+					          LeftParen "("
+					          IdentifierExpression
+					            Identifier "a"
+					          RightParen ")"
+					          LeftBrace "{"
+					          RightBrace "}"
+					        RightParen ")"
+					      CatchKeyword "catch"
+					      Payload
+					        BitwiseOr "|"
+					        Identifier "e"
+					        BitwiseOr "|"
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "print"
+					        ArgumentList
+					          LeftParen "("
+					          IdentifierExpression
+					            Identifier "e"
+					          RightParen ")"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(parenthesized)
+
+			val unparenthesizedSource = "{ switch (a) {} catch |e| print(e); }"
+			val unparenthesized = assertExprTree(
+				source = unparenthesizedSource,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  SwitchExpression
+					    SwitchKeyword "switch"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "a"
+					    RightParen ")"
+					    LeftBrace "{"
+					    RightBrace "}"
+					  UnexpectedTokens
+					    CatchKeyword "catch"
+					    BitwiseOr "|"
+					    Identifier "e"
+					    BitwiseOr "|"
+					    Identifier "print"
+					    LeftParen "("
+					    Identifier "e"
+					    RightParen ")"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = unparenthesized,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.CatchKeyword),
+				startOffset = unparenthesizedSource.indexOf("catch"),
+				width = "catch |e| print(e);".length,
+			)
+		}
+
+		@Test
+		fun `recovers when switch omits condition parentheses`() {
+			val omittedParens = assertExprTree(
+				source = "{ switch x { else => 0 } }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  SwitchExpression
+					    SwitchKeyword "switch"
+					    LeftParen [synthetic]
+					    IdentifierExpression
+					      Identifier "x"
+					    RightParen [synthetic]
+					    LeftBrace "{"
+					    SwitchProng
+					      ElseKeyword "else"
+					      FatArrow "=>"
+					      LiteralExpression
+					        IntegerLiteral "0"
+					    RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertEquals(
+				listOf(
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightParen),
+				),
+				omittedParens.diagnostics.map { it.code },
+			)
+		}
+
+		@Test
+		fun `recovers when switch prong omits arrow or trailing comma between prongs`() {
+			val missingArrow = assertExprTree(
+				source = "{ switch (x) { .a 1, else => 0 } }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  SwitchExpression
+					    SwitchKeyword "switch"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "x"
+					    RightParen ")"
+					    LeftBrace "{"
+					    SwitchProng
+					      DotIdentifierExpression
+					        Dot "."
+					        Identifier "a"
+					      FatArrow [synthetic]
+					      LiteralExpression
+					        IntegerLiteral "1"
+					    Comma ","
+					    SwitchProng
+					      ElseKeyword "else"
+					      FatArrow "=>"
+					      LiteralExpression
+					        IntegerLiteral "0"
+					    RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingArrow,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.FatArrow),
+				startOffset = "{ switch (x) { .a".length,
+			)
+
+			val missingComma = assertExprTree(
+				source = "{ switch (x) { 1 => a 2 => b } }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  SwitchExpression
+					    SwitchKeyword "switch"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "x"
+					    RightParen ")"
+					    LeftBrace "{"
+					    SwitchProng
+					      LiteralExpression
+					        IntegerLiteral "1"
+					      FatArrow "=>"
+					      IdentifierExpression
+					        Identifier "a"
+					    Comma [synthetic]
+					    SwitchProng
+					      LiteralExpression
+					        IntegerLiteral "2"
+					      FatArrow "=>"
+					      IdentifierExpression
+					        Identifier "b"
+					    RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingComma,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Comma),
+				startOffset = "{ switch (x) { 1 => a".length,
+			)
+		}
+	}
 }

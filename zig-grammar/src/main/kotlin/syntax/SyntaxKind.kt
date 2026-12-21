@@ -216,6 +216,7 @@ enum class NodeKind : SyntaxKind {
 	IfExpression,
 	WhileExpression,
 	ForExpression,
+	SwitchExpression,
 	PlaceholderExpression,
 	// endregion
 
@@ -235,6 +236,8 @@ enum class NodeKind : SyntaxKind {
 	LabelReference,
 	ContinueClause,
 	ForRange,
+	SwitchProng,
+	SwitchRange,
 	ArgumentList,
 	ParameterList,
 	Parameter,

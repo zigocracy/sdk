@@ -8,14 +8,22 @@ import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
 private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
+private val RIGHT_BRACE = TokenSet.of(TokenKind.RightBrace)
 private val FOR_ITEM_BARRIER = TokenSet.of(TokenKind.Comma, TokenKind.RightParen)
 private val RANGE_BARRIER = TokenSet.of(TokenKind.Range)
+private val ELLIPSIS_BARRIER = TokenSet.of(TokenKind.Ellipsis)
+private val SWITCH_PRONG_START = EXPRESSION_START + TokenSet.of(TokenKind.ElseKeyword)
+private val SWITCH_PRONG_BARRIER = TokenSet.of(TokenKind.Comma, TokenKind.RightBrace)
+private val SWITCH_CASE_BARRIER = SWITCH_PRONG_BARRIER + TokenSet.of(TokenKind.FatArrow)
 private val LABELED_LOOP_TARGETS = TokenSet.of(
 	TokenKind.InlineKeyword,
 	TokenKind.WhileKeyword,
 	TokenKind.ForKeyword,
 )
-private val LABELED_TARGETS = LABELED_LOOP_TARGETS + TokenSet.of(TokenKind.LeftBrace)
+private val LABELED_TARGETS = LABELED_LOOP_TARGETS + TokenSet.of(
+	TokenKind.LeftBrace,
+	TokenKind.SwitchKeyword,
+)
 private val CONDITION_BARRIER = TokenSet.of(
 	TokenKind.RightParen,
 	TokenKind.LeftBrace,
@@ -42,7 +50,7 @@ internal enum class BranchMode {
  */
 internal fun ParserState.parseIf(mode: BranchMode) = node(NodeKind.IfExpression) {
 	bump() // 'if'
-	parseCondition()
+	parseControlExpression()
 	if (current() == TokenKind.BitwiseOr) {
 		parsePayload(allowPointer = true)
 	}
@@ -50,7 +58,8 @@ internal fun ParserState.parseIf(mode: BranchMode) = node(NodeKind.IfExpression)
 }
 
 /**
- * Returns `true` when the next tokens begin a labeled block or loop (`name: {`, `name: while`, ...).
+ * Returns `true` when the next tokens begin a labeled block, loop, or `switch`
+ * (`name: {`, `name: while`, `name: switch`, ...).
  */
 internal fun ParserState.isLabeledStart(): Boolean =
 	current() == TokenKind.Identifier && peek(1) == TokenKind.Colon && peek(2) in LABELED_TARGETS
@@ -72,6 +81,7 @@ internal fun ParserState.parseLabeled(mode: BranchMode) {
 		TokenKind.InlineKeyword -> finishInlineLoop(mark, mode)
 		TokenKind.WhileKeyword -> finishWhile(mark, mode)
 		TokenKind.ForKeyword -> finishFor(mark, mode)
+		TokenKind.SwitchKeyword -> finishSwitch(mark)
 		else -> Unit
 	}
 }
@@ -100,6 +110,14 @@ internal fun ParserState.parseFor(mode: BranchMode) {
 	finishFor(mark, mode)
 }
 
+/**
+ * Parses a `switch` expression (`switch (target) { prongs... }`).
+ */
+internal fun ParserState.parseSwitch() {
+	val mark = start()
+	finishSwitch(mark)
+}
+
 private fun ParserState.finishInlineLoop(mark: SyntaxStreamBuilder.StartMark, mode: BranchMode) {
 	bump() // 'inline'
 	when (current()) {
@@ -114,7 +132,7 @@ private fun ParserState.finishInlineLoop(mark: SyntaxStreamBuilder.StartMark, mo
 
 private fun ParserState.finishWhile(mark: SyntaxStreamBuilder.StartMark, mode: BranchMode) {
 	bump() // 'while'
-	parseCondition()
+	parseControlExpression()
 	if (current() == TokenKind.BitwiseOr) {
 		parsePayload(allowPointer = true)
 	}
@@ -131,6 +149,51 @@ private fun ParserState.finishFor(mark: SyntaxStreamBuilder.StartMark, mode: Bra
 	parsePayload(allowPointer = true, allowMultiple = true)
 	parseBranchWithOptionalElse(mode, allowElsePayload = false)
 	finish(mark, NodeKind.ForExpression)
+}
+
+private fun ParserState.finishSwitch(mark: SyntaxStreamBuilder.StartMark) {
+	bump() // 'switch'
+	parseControlExpression()
+	expect(TokenKind.LeftBrace)
+	repeatUntil(stop = RIGHT_BRACE, syncOn = SWITCH_PRONG_START) {
+		if (current() !in SWITCH_PRONG_START) return@repeatUntil
+		withBarrier(SWITCH_PRONG_BARRIER) {
+			parseSwitchProng()
+		}
+		eatOrExpectComma(SWITCH_PRONG_START)
+	}
+	expect(TokenKind.RightBrace)
+	finish(mark, NodeKind.SwitchExpression)
+}
+
+private fun ParserState.parseSwitchProng() = node(NodeKind.SwitchProng) {
+	eat(TokenKind.InlineKeyword)
+	parseSwitchCases()
+	expect(TokenKind.FatArrow)
+	if (current() == TokenKind.BitwiseOr) {
+		parsePayload(allowPointer = true, allowMultiple = true)
+	}
+	parseAssignExpression(allowDestructuring = false)
+}
+
+private fun ParserState.parseSwitchCases() {
+	if (eat(TokenKind.ElseKeyword)) return
+	do {
+		withBarrier(SWITCH_CASE_BARRIER) {
+			parseSwitchItem()
+		}
+	} while (eat(TokenKind.Comma) && current() in EXPRESSION_START)
+}
+
+private fun ParserState.parseSwitchItem() {
+	val mark = start()
+	withBarrier(ELLIPSIS_BARRIER) {
+		parseExpression()
+	}
+	if (eat(TokenKind.Ellipsis)) {
+		parseExpression()
+		finish(mark, NodeKind.SwitchRange)
+	}
 }
 
 private fun ParserState.parseForInputs() {
@@ -230,7 +293,7 @@ private inline fun ParserState.eatElseClause(
 	return true
 }
 
-private fun ParserState.parseCondition() {
+private fun ParserState.parseControlExpression() {
 	if (eat(TokenKind.LeftParen)) {
 		withBarrier(RIGHT_PAREN) {
 			parseExpression()
