@@ -7,25 +7,64 @@ import com.zigocracy.sdk.zig.syntax.TokenKind
 
 private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
 private val BITWISE_OR = TokenSet.of(TokenKind.BitwiseOr)
+private val PAYLOAD_ITEM_START = TokenSet.of(
+	TokenKind.Asterisk,
+	TokenKind.Identifier,
+	TokenKind.BlankIdentifier,
+)
+private val PAYLOAD_ITEM_BARRIER = TokenSet.of(TokenKind.Comma, TokenKind.BitwiseOr)
 private val ALIGN_EXPR_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightParen)
 
 /**
- * Parses a capture payload clause (`|ident|` or `|_|`, and optionally `|*ident|` when
- * [allowPointer] is `true`).
+ * Parses a capture payload clause (`|ident|` or `|_|`).
+ *
+ * When [allowPointer] is `true`, each capture may begin with `*` (`|*ident|`).
+ * When [allowMultiple] is `true`, comma-separated captures with an optional trailing comma are
+ * parsed (`|item, *ptr, _|`).
  */
-internal fun ParserState.parsePayload(allowPointer: Boolean = false) = node(NodeKind.Payload) {
-	bump() // '|'
+internal fun ParserState.parsePayload(
+	allowPointer: Boolean = false,
+	allowMultiple: Boolean = false,
+) = node(NodeKind.Payload) {
+	if (!eat(TokenKind.BitwiseOr)) {
+		expect(TokenKind.BitwiseOr)
+		expect(TokenKind.Identifier)
+		expect(TokenKind.BitwiseOr)
+		return@node
+	}
+	if (allowMultiple) {
+		parsePayloadList(allowPointer)
+	} else {
+		parsePayloadCapture(allowPointer)
+	}
+	expect(TokenKind.BitwiseOr)
+}
+
+private fun ParserState.parsePayloadList(allowPointer: Boolean) {
+	if (current() == TokenKind.BitwiseOr) {
+		expect(TokenKind.Identifier)
+		return
+	}
+	repeatUntil(stop = BITWISE_OR, syncOn = PAYLOAD_ITEM_START) {
+		if (current() !in PAYLOAD_ITEM_START) return@repeatUntil
+		withBarrier(PAYLOAD_ITEM_BARRIER) {
+			parsePayloadCapture(allowPointer)
+		}
+		eatOrExpectComma(PAYLOAD_ITEM_START)
+	}
+}
+
+private fun ParserState.parsePayloadCapture(allowPointer: Boolean) {
 	if (allowPointer) {
 		eat(TokenKind.Asterisk)
 	}
 	if (current() == TokenKind.BlankIdentifier) {
 		bump()
 	} else {
-		withBarrier(BITWISE_OR) {
+		withBarrier(PAYLOAD_ITEM_BARRIER) {
 			expect(TokenKind.Identifier)
 		}
 	}
-	expect(TokenKind.BitwiseOr)
 }
 
 /**

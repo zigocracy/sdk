@@ -106,6 +106,7 @@ private fun ParserState.parsePrimaryExpression(allowInitializer: Boolean) {
 
 		TokenKind.IfKeyword -> parseIf(BranchMode.Expression)
 		TokenKind.WhileKeyword -> parseWhile(BranchMode.Expression)
+		TokenKind.ForKeyword -> parseFor(BranchMode.Expression)
 		TokenKind.InlineKeyword -> parseInlineLoop(BranchMode.Expression)
 
 		TokenKind.Identifier -> if (isLabeledLoopStart()) {
@@ -356,6 +357,7 @@ private fun ParserState.parseArgumentList() = node(NodeKind.ArgumentList) {
 private fun ParserState.parsePrimaryTypeExpression() {
 	when (current()) {
 		TokenKind.WhileKeyword -> parseWhile(BranchMode.TypeExpression)
+		TokenKind.ForKeyword -> parseFor(BranchMode.TypeExpression)
 		TokenKind.InlineKeyword -> parseInlineLoop(BranchMode.TypeExpression)
 
 		TokenKind.Identifier -> if (isLabeledStart()) {

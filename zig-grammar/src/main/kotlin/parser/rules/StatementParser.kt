@@ -47,6 +47,7 @@ internal fun ParserState.parseStatement(blockLevel: Boolean = false) {
 		blockLevel && current() == TokenKind.ErrdeferKeyword -> parseErrdeferStatement()
 		current() == TokenKind.IfKeyword -> parseIf(BranchMode.Statement)
 		current() == TokenKind.WhileKeyword -> parseWhile(BranchMode.Statement)
+		current() == TokenKind.ForKeyword -> parseFor(BranchMode.Statement)
 		current() == TokenKind.InlineKeyword -> parseInlineLoop(BranchMode.Statement)
 		isLabeledStart() -> parseLabeled(BranchMode.Statement)
 		current() == TokenKind.ComptimeKeyword -> parseComptimeStatement(blockLevel)

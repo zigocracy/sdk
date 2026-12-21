@@ -920,4 +920,454 @@ class ControlFlowParserTest {
 			)
 		}
 	}
+
+	@Nested
+	inner class ForLoops {
+
+		@Test
+		fun `parses for loop with ranges, multi-capture payload, and trailing commas`() {
+			val source = """
+				{
+				    for (items, 0..n, 0..,) |*item, i, _,| {
+				        item.* += i;
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "items"
+					    Comma ","
+					    ForRange
+					      LiteralExpression
+					        IntegerLiteral "0"
+					      Range ".."
+					      IdentifierExpression
+					        Identifier "n"
+					    Comma ","
+					    ForRange
+					      LiteralExpression
+					        IntegerLiteral "0"
+					      Range ".."
+					    Comma ","
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Asterisk "*"
+					      Identifier "item"
+					      Comma ","
+					      Identifier "i"
+					      Comma ","
+					      BlankIdentifier "_"
+					      Comma ","
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        Assignment
+					          DereferenceExpression
+					            IdentifierExpression
+					              Identifier "item"
+					            PtrDereference ".*"
+					          PlusAssign "+="
+					          IdentifierExpression
+					            Identifier "i"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses labeled inline for loop with else branch`() {
+			val source = """
+				{
+				    outer: inline for (items) |item| {
+				        check(item);
+				    } else {
+				        fallback();
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    LabelDeclaration
+					      Identifier "outer"
+					      Colon ":"
+					    InlineKeyword "inline"
+					    ForKeyword "for"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "items"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier "item"
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "check"
+					          ArgumentList
+					            LeftParen "("
+					            IdentifierExpression
+					              Identifier "item"
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					    ElseKeyword "else"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "fallback"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses single-statement for loop`() {
+			val stream = assertExprTree(
+				source = "{ for (items) |x| work(x); }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "items"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier "x"
+					      BitwiseOr "|"
+					    ExpressionStatement
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "work"
+					        ArgumentList
+					          LeftParen "("
+					          IdentifierExpression
+					            Identifier "x"
+					          RightParen ")"
+					      Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses for loop in value expression and return type positions`() {
+			val exprStream = assertTree(
+				source = "const found = for (items) |x| break x else 0;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "found"
+					    Assign "="
+					    ForExpression
+					      ForKeyword "for"
+					      LeftParen "("
+					      IdentifierExpression
+					        Identifier "items"
+					      RightParen ")"
+					      Payload
+					        BitwiseOr "|"
+					        Identifier "x"
+					        BitwiseOr "|"
+					      BreakExpression
+					        BreakKeyword "break"
+					        IdentifierExpression
+					          Identifier "x"
+					      ElseKeyword "else"
+					      LiteralExpression
+					        IntegerLiteral "0"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(exprStream)
+
+			val typeStream = assertTree(
+				source = "fn pick() for (types) |T| blk: { break :blk; } else void {}",
+				expectedTree = """
+					File
+					  FnDeclaration
+					    FnKeyword "fn"
+					    Identifier "pick"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    ForExpression
+					      ForKeyword "for"
+					      LeftParen "("
+					      IdentifierExpression
+					        Identifier "types"
+					      RightParen ")"
+					      Payload
+					        BitwiseOr "|"
+					        Identifier "T"
+					        BitwiseOr "|"
+					      Block
+					        LabelDeclaration
+					          Identifier "blk"
+					          Colon ":"
+					        LeftBrace "{"
+					        ExpressionStatement
+					          BreakExpression
+					            BreakKeyword "break"
+					            LabelReference
+					              Colon ":"
+					              Identifier "blk"
+					          Semicolon ";"
+					        RightBrace "}"
+					      ElseKeyword "else"
+					      IdentifierExpression
+					        Identifier "void"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(typeStream)
+		}
+
+		@Test
+		fun `recovers when for omits payload`() {
+			val stream = assertExprTree(
+				source = "{ for (items) { work(); } }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "items"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr [synthetic]
+					      Identifier [synthetic]
+					      BitwiseOr [synthetic]
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "work"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.BitwiseOr),
+				startOffset = "{ for (items)".length,
+			)
+		}
+
+		@Test
+		fun `recovers when for omits parentheses or both parentheses and payload`() {
+			val missingParens = assertExprTree(
+				source = "{ for items |x| { work(x); } }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen [synthetic]
+					    IdentifierExpression
+					      Identifier "items"
+					    RightParen [synthetic]
+					    Payload
+					      BitwiseOr "|"
+					      Identifier "x"
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "work"
+					          ArgumentList
+					            LeftParen "("
+					            IdentifierExpression
+					              Identifier "x"
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertEquals(
+				listOf(
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightParen),
+				),
+				missingParens.diagnostics.map { it.code },
+			)
+
+			val missingBoth = assertExprTree(
+				source = "{ for items { work(); } }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen [synthetic]
+					    IdentifierExpression
+					      Identifier "items"
+					    RightParen [synthetic]
+					    Payload
+					      BitwiseOr [synthetic]
+					      Identifier [synthetic]
+					      BitwiseOr [synthetic]
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "work"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertEquals(
+				listOf(
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightParen),
+				),
+				missingBoth.diagnostics.map { it.code },
+			)
+		}
+
+		@Test
+		fun `recovers mid-edit from empty inputs, empty payload, and unfinished capture`() {
+			val emptyInputs = assertExprTree(
+				source = "{ for () |x| {} }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen "("
+					    PlaceholderExpression
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier "x"
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyInputs,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ for (".length,
+			)
+
+			val emptyPayload = assertExprTree(
+				source = "{ for (items) | | {} }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "items"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier [synthetic]
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyPayload,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = "{ for (items) |".length,
+			)
+
+			val midEditCapture = """
+				{
+				    for (items) |*
+				    const y = 1;
+				}
+			""".trimIndent()
+			val midEditStream = assertExprTree(
+				source = midEditCapture,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "items"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Asterisk "*"
+					      Identifier [synthetic]
+					      BitwiseOr [synthetic]
+					    ExpressionStatement
+					      PlaceholderExpression
+					      Semicolon [synthetic]
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "y"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "1"
+					    Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = midEditStream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier),
+				startOffset = midEditCapture.indexOf('*') + 1,
+			)
+		}
+	}
 }
