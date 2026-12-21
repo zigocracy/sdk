@@ -214,6 +214,7 @@ enum class NodeKind : SyntaxKind {
 	ComptimeExpression,
 	NosuspendExpression,
 	IfExpression,
+	WhileExpression,
 	PlaceholderExpression,
 	// endregion
 
@@ -231,6 +232,7 @@ enum class NodeKind : SyntaxKind {
 	LabelDeclaration,
 	/** References an enclosing label (`:blk`) in a `break` or `continue` expression. */
 	LabelReference,
+	ContinueClause,
 	ArgumentList,
 	ParameterList,
 	Parameter,

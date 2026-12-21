@@ -14,15 +14,24 @@ private val ASSIGN_LHS_BARRIER = ASSIGN_OPS + TokenSet.of(TokenKind.Comma)
 /**
  * Parses a brace-delimited block of statements (`[label:] { Statement* }`).
  */
-internal fun ParserState.parseBlock() = node(NodeKind.Block) {
+internal fun ParserState.parseBlock() {
+	val mark = start()
 	if (current() == TokenKind.Identifier && peek(1) == TokenKind.Colon) {
 		parseLabelDeclaration()
 	}
+	finishBlock(mark)
+}
+
+/**
+ * Finishes a [NodeKind.Block] after an optional [NodeKind.LabelDeclaration] has been parsed at [mark].
+ */
+internal fun ParserState.finishBlock(mark: SyntaxStreamBuilder.StartMark) {
 	bump() // '{'
 	repeatUntil(stop = BLOCK_END, syncOn = STATEMENT_SYNC) {
 		parseStatement(blockLevel = true)
 	}
 	expect(TokenKind.RightBrace)
+	finish(mark, NodeKind.Block)
 }
 
 /**
@@ -37,10 +46,13 @@ internal fun ParserState.parseStatement(blockLevel: Boolean = false) {
 		blockLevel && current() == TokenKind.DeferKeyword -> parseDeferStatement()
 		blockLevel && current() == TokenKind.ErrdeferKeyword -> parseErrdeferStatement()
 		current() == TokenKind.IfKeyword -> parseIf(BranchMode.Statement)
+		current() == TokenKind.WhileKeyword -> parseWhile(BranchMode.Statement)
+		current() == TokenKind.InlineKeyword -> parseInlineLoop(BranchMode.Statement)
+		isLabeledStart() -> parseLabeled(BranchMode.Statement)
 		current() == TokenKind.ComptimeKeyword -> parseComptimeStatement(blockLevel)
 		current() == TokenKind.NosuspendKeyword -> parseNosuspendStatement()
 		current() == TokenKind.SuspendKeyword -> parseSuspendStatement()
-		isBlockStart() -> parseBlock()
+		current() == TokenKind.LeftBrace -> parseBlock()
 		!blockLevel || current() in EXPRESSION_START -> parseExpressionStatement(allowVarBindings = blockLevel)
 	}
 }

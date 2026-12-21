@@ -40,6 +40,8 @@ internal val PREFIX_EXPR_OPS: TokenSet = TokenSet.of(
 
 internal val CONTROL_FLOW_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.IfKeyword,
+	TokenKind.WhileKeyword,
+	TokenKind.InlineKeyword,
 )
 
 internal val EXPRESSION_START: TokenSet = TokenSet.of(

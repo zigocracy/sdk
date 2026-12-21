@@ -587,4 +587,337 @@ class ControlFlowParserTest {
 			)
 		}
 	}
+
+	@Nested
+	inner class WhileLoops {
+
+		@Test
+		fun `parses labeled inline while with pointer payload, continue clause, and else payload`() {
+			val source = """
+				{
+				    outer: inline while (iter.next()) |*item| : (i += 1) {
+				        item.* += i;
+				    } else |err| {
+				        handle(err);
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  WhileExpression
+					    LabelDeclaration
+					      Identifier "outer"
+					      Colon ":"
+					    InlineKeyword "inline"
+					    WhileKeyword "while"
+					    LeftParen "("
+					    CallExpression
+					      FieldAccessExpression
+					        IdentifierExpression
+					          Identifier "iter"
+					        Dot "."
+					        Identifier "next"
+					      ArgumentList
+					        LeftParen "("
+					        RightParen ")"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      Asterisk "*"
+					      Identifier "item"
+					      BitwiseOr "|"
+					    ContinueClause
+					      Colon ":"
+					      LeftParen "("
+					      Assignment
+					        IdentifierExpression
+					          Identifier "i"
+					        PlusAssign "+="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					      RightParen ")"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        Assignment
+					          DereferenceExpression
+					            IdentifierExpression
+					              Identifier "item"
+					            PtrDereference ".*"
+					          PlusAssign "+="
+					          IdentifierExpression
+					            Identifier "i"
+					        Semicolon ";"
+					      RightBrace "}"
+					    ElseKeyword "else"
+					    Payload
+					      BitwiseOr "|"
+					      Identifier "err"
+					      BitwiseOr "|"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "handle"
+					          ArgumentList
+					            LeftParen "("
+					            IdentifierExpression
+					              Identifier "err"
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses destructuring assignment inside while continue clause`() {
+			val source = """
+				{
+				    while (cond) : (a, b = .{ b, a + b }) {
+				        step(a);
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  WhileExpression
+					    WhileKeyword "while"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "cond"
+					    RightParen ")"
+					    ContinueClause
+					      Colon ":"
+					      LeftParen "("
+					      DestructuringAssignment
+					        IdentifierExpression
+					          Identifier "a"
+					        Comma ","
+					        IdentifierExpression
+					          Identifier "b"
+					        Assign "="
+					        InitializerExpression
+					          Dot "."
+					          LeftBrace "{"
+					          IdentifierExpression
+					            Identifier "b"
+					          Comma ","
+					          BinaryExpression
+					            IdentifierExpression
+					              Identifier "a"
+					            Plus "+"
+					            IdentifierExpression
+					              Identifier "b"
+					          RightBrace "}"
+					      RightParen ")"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "step"
+					          ArgumentList
+					            LeftParen "("
+					            IdentifierExpression
+					              Identifier "a"
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses single-statement, value expression, and return type while loops`() {
+			val stmtStream = assertExprTree(
+				source = "{ while (c) work(); }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  WhileExpression
+					    WhileKeyword "while"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "c"
+					    RightParen ")"
+					    ExpressionStatement
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "work"
+					        ArgumentList
+					          LeftParen "("
+					          RightParen ")"
+					      Semicolon ";"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stmtStream)
+
+			val exprStream = assertTree(
+				source = "const found = while (next()) |v| break v else 0;",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "found"
+					    Assign "="
+					    WhileExpression
+					      WhileKeyword "while"
+					      LeftParen "("
+					      CallExpression
+					        IdentifierExpression
+					          Identifier "next"
+					        ArgumentList
+					          LeftParen "("
+					          RightParen ")"
+					      RightParen ")"
+					      Payload
+					        BitwiseOr "|"
+					        Identifier "v"
+					        BitwiseOr "|"
+					      BreakExpression
+					        BreakKeyword "break"
+					        IdentifierExpression
+					          Identifier "v"
+					      ElseKeyword "else"
+					      LiteralExpression
+					        IntegerLiteral "0"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(exprStream)
+
+			val typeStream = assertTree(
+				source = "fn pick() while (c) u32 else i32 {}",
+				expectedTree = """
+					File
+					  FnDeclaration
+					    FnKeyword "fn"
+					    Identifier "pick"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    WhileExpression
+					      WhileKeyword "while"
+					      LeftParen "("
+					      IdentifierExpression
+					        Identifier "c"
+					      RightParen ")"
+					      IdentifierExpression
+					        Identifier "u32"
+					      ElseKeyword "else"
+					      IdentifierExpression
+					        Identifier "i32"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(typeStream)
+		}
+
+		@Test
+		fun `recovers from omitted condition parens and empty or unparenthesized continue clause`() {
+			val missingParens = "{ while flag { work(); } }"
+			val missingParensStream = assertExprTree(
+				source = missingParens,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  WhileExpression
+					    WhileKeyword "while"
+					    LeftParen [synthetic]
+					    IdentifierExpression
+					      Identifier "flag"
+					    RightParen [synthetic]
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        CallExpression
+					          IdentifierExpression
+					            Identifier "work"
+					          ArgumentList
+					            LeftParen "("
+					            RightParen ")"
+					        Semicolon ";"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertEquals(
+				listOf(
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+					DiagnosticCode.ParserError.ExpectedToken(TokenKind.RightParen),
+				),
+				missingParensStream.diagnostics.map { it.code },
+			)
+
+			val emptyContinue = assertExprTree(
+				source = "{ while (c) : () {} }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  WhileExpression
+					    WhileKeyword "while"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "c"
+					    RightParen ")"
+					    ContinueClause
+					      Colon ":"
+					      LeftParen "("
+					      PlaceholderExpression
+					      RightParen ")"
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = emptyContinue,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "{ while (c) : (".length,
+			)
+
+			val unparenthesizedContinue = assertExprTree(
+				source = "{ while (c) : {} }",
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  WhileExpression
+					    WhileKeyword "while"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "c"
+					    RightParen ")"
+					    ContinueClause
+					      Colon ":"
+					      LeftParen [synthetic]
+					      RightParen [synthetic]
+					    Block
+					      LeftBrace "{"
+					      RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = unparenthesizedContinue,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.LeftParen),
+				startOffset = "{ while (c) :".length,
+			)
+		}
+	}
 }

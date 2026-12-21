@@ -105,6 +105,14 @@ private fun ParserState.parsePrimaryExpression(allowInitializer: Boolean) {
 		TokenKind.LeftBrace -> parseBlock()
 
 		TokenKind.IfKeyword -> parseIf(BranchMode.Expression)
+		TokenKind.WhileKeyword -> parseWhile(BranchMode.Expression)
+		TokenKind.InlineKeyword -> parseInlineLoop(BranchMode.Expression)
+
+		TokenKind.Identifier -> if (isLabeledLoopStart()) {
+			parseLabeled(BranchMode.Expression)
+		} else {
+			parseTypeOrInitializer(allowInitializer)
+		}
 
 		TokenKind.ReturnKeyword -> node(NodeKind.ReturnExpression) {
 			bump() // 'return'
@@ -347,8 +355,11 @@ private fun ParserState.parseArgumentList() = node(NodeKind.ArgumentList) {
 
 private fun ParserState.parsePrimaryTypeExpression() {
 	when (current()) {
-		TokenKind.Identifier -> if (isLabeledBlockStart()) {
-			parseBlock()
+		TokenKind.WhileKeyword -> parseWhile(BranchMode.TypeExpression)
+		TokenKind.InlineKeyword -> parseInlineLoop(BranchMode.TypeExpression)
+
+		TokenKind.Identifier -> if (isLabeledStart()) {
+			parseLabeled(BranchMode.TypeExpression)
 		} else {
 			node(NodeKind.IdentifierExpression) {
 				bump()
