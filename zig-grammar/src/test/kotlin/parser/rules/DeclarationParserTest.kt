@@ -915,7 +915,7 @@ class DeclarationParserTest {
 
 		@Test
 		fun `recovers when a stray token appears before the comptime block`() {
-			val source = "comptime extra { const x = 1; }"
+			val source = "comptime 123 { const x = 1; }"
 			val stream = assertTree(
 				source = source,
 				expectedTree = """
@@ -924,7 +924,7 @@ class DeclarationParserTest {
 					    ComptimeKeyword "comptime"
 					    Block
 					      UnexpectedTokens
-					        Identifier "extra"
+					        IntegerLiteral "123"
 					      LeftBrace "{"
 					      VarDeclaration
 					        ConstKeyword "const"
@@ -938,9 +938,9 @@ class DeclarationParserTest {
 			)
 			assertSingleDiagnostic(
 				stream = stream,
-				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Identifier),
-				startOffset = source.indexOf("extra"),
-				width = "extra".length,
+				code = DiagnosticCode.ParserError.UnexpectedToken(TokenKind.IntegerLiteral),
+				startOffset = source.indexOf("123"),
+				width = "123".length,
 			)
 		}
 

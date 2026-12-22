@@ -28,7 +28,7 @@ private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
 private val COMMA = TokenSet.of(TokenKind.Comma)
 
 /**
- * Parses container-level doc comments and member declarations up to [stop] (or EOF).
+ * Parses container-level doc comments, declarations, and fields up to [stop] (or EOF).
  */
 internal fun ParserState.parseContainerMembers(stop: TokenSet = TokenSet.EMPTY) {
 	withIsolatedBarriers {
@@ -36,24 +36,22 @@ internal fun ParserState.parseContainerMembers(stop: TokenSet = TokenSet.EMPTY) 
 			bump()
 		}
 
-		repeatUntil(stop = stop, syncOn = CONTAINER_MEMBER_SYNC) {
+		repeatUntil(stop = stop, syncOn = CONTAINER_DECL_SYNC) {
 			parseContainerMember()
 		}
 	}
 }
 
 private fun ParserState.parseContainerMember() {
-	when (current()) {
-		TokenKind.TestKeyword -> {
-			parseTestDeclaration()
-			return
-		}
-		TokenKind.ComptimeKeyword -> {
-			parseComptimeDeclaration()
-			return
-		}
-		else -> if (current() !in CONTAINER_MEMBER_SYNC) return
+	if (current() == TokenKind.TestKeyword) {
+		parseTestDeclaration()
+		return
 	}
+	if (current() == TokenKind.ComptimeKeyword && !isComptimeFieldStart()) {
+		parseComptimeDeclaration()
+		return
+	}
+	if (current() !in CONTAINER_MEMBER_START) return
 
 	val mark = start()
 
@@ -61,6 +59,27 @@ private fun ParserState.parseContainerMember() {
 		bump()
 	}
 
+	when {
+		isDeclarationStart() -> finishDeclaration(mark)
+		isComptimeFieldStart() || current() in CONTAINER_FIELD_START -> finishContainerField(mark)
+		else -> {
+			reportError(DiagnosticCode.ParserError.ExpectedDeclaration)
+			finish(mark, NodeKind.PlaceholderDeclaration)
+		}
+	}
+}
+
+private fun ParserState.isComptimeFieldStart(): Boolean =
+	current() == TokenKind.ComptimeKeyword && peek(1) in CONTAINER_FIELD_START
+
+private fun ParserState.isDeclarationStart(): Boolean = when (current()) {
+	in VAR_KEYWORDS, TokenKind.FnKeyword -> true
+	TokenKind.ExternKeyword -> peek(1) !in CONTAINER_KEYWORDS
+	in DECL_MODIFIERS -> true
+	else -> false
+}
+
+private fun ParserState.finishDeclaration(mark: SyntaxStreamBuilder.StartMark) {
 	while (current() in DECL_MODIFIERS) {
 		val modifier = bump()
 		if (modifier == TokenKind.ExternKeyword) {

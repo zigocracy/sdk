@@ -248,6 +248,7 @@ enum class NodeKind : SyntaxKind {
 	ErrorSetMember,
 	BackingType,
 	UnionTag,
+	ContainerField,
 	ArgumentList,
 	ParameterList,
 	Parameter,

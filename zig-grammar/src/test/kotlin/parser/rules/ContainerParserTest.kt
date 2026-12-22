@@ -928,4 +928,384 @@ class ContainerParserTest {
 			)
 		}
 	}
+
+	@Nested
+	inner class ContainerFields {
+
+		@Test
+		fun `parses struct fields with doc comments, comptime, alignment, defaults, and methods`() {
+			val source = """
+				const Point = struct {
+				    /// Horizontal coordinate.
+				    x: i32 align(4) = 0,
+				    _: u16 = 0,
+				    comptime dim: u8 = 2,
+				    pub fn origin() Point {
+				        return .{};
+				    }
+				};
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Point"
+					    Assign "="
+					    StructType
+					      StructKeyword "struct"
+					      LeftBrace "{"
+					      ContainerField
+					        DocComment "/// Horizontal coordinate."
+					        Identifier "x"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "i32"
+					        Alignment
+					          AlignKeyword "align"
+					          LeftParen "("
+					          LiteralExpression
+					            IntegerLiteral "4"
+					          RightParen ")"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "0"
+					      Comma ","
+					      ContainerField
+					        BlankIdentifier "_"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "u16"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "0"
+					      Comma ","
+					      ContainerField
+					        ComptimeKeyword "comptime"
+					        Identifier "dim"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "u8"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "2"
+					      Comma ","
+					      FnDeclaration
+					        PubKeyword "pub"
+					        FnKeyword "fn"
+					        Identifier "origin"
+					        ParameterList
+					          LeftParen "("
+					          RightParen ")"
+					        IdentifierExpression
+					          Identifier "Point"
+					        Block
+					          LeftBrace "{"
+					          ExpressionStatement
+					            ReturnExpression
+					              ReturnKeyword "return"
+					              InitializerExpression
+					                Dot "."
+					                LeftBrace "{"
+					                RightBrace "}"
+					            Semicolon ";"
+					          RightBrace "}"
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses tuple fields including extern struct type field`() {
+			val source = """
+				const Tuple = struct {
+				    u32 = 1,
+				    extern struct { a: u8 },
+				};
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Tuple"
+					    Assign "="
+					    StructType
+					      StructKeyword "struct"
+					      LeftBrace "{"
+					      ContainerField
+					        IdentifierExpression
+					          Identifier "u32"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "1"
+					      Comma ","
+					      ContainerField
+					        StructType
+					          ExternKeyword "extern"
+					          StructKeyword "struct"
+					          LeftBrace "{"
+					          ContainerField
+					            Identifier "a"
+					            Colon ":"
+					            IdentifierExpression
+					              Identifier "u8"
+					          RightBrace "}"
+					      Comma ","
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses enum variants, non-exhaustive blank, and union fields`() {
+			val source = """
+				const Color = enum(u8) {
+				    red,
+				    green = 2,
+				    _,
+				};
+				const Value = union(enum) {
+				    int: i32,
+				    none,
+				};
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Color"
+					    Assign "="
+					    EnumType
+					      EnumKeyword "enum"
+					      BackingType
+					        LeftParen "("
+					        IdentifierExpression
+					          Identifier "u8"
+					        RightParen ")"
+					      LeftBrace "{"
+					      ContainerField
+					        IdentifierExpression
+					          Identifier "red"
+					      Comma ","
+					      ContainerField
+					        IdentifierExpression
+					          Identifier "green"
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "2"
+					      Comma ","
+					      ContainerField
+					        IdentifierExpression
+					          BlankIdentifier "_"
+					      Comma ","
+					      RightBrace "}"
+					    Semicolon ";"
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Value"
+					    Assign "="
+					    UnionType
+					      UnionKeyword "union"
+					      UnionTag
+					        LeftParen "("
+					        EnumKeyword "enum"
+					        RightParen ")"
+					      LeftBrace "{"
+					      ContainerField
+					        Identifier "int"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "i32"
+					      Comma ","
+					      ContainerField
+					        IdentifierExpression
+					          Identifier "none"
+					      Comma ","
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `parses top-level file fields alongside declarations`() {
+			val source = """
+				a: u32,
+				b: u32 = 0,
+				pub fn sum() u32 {
+				    return 0;
+				}
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  ContainerField
+					    Identifier "a"
+					    Colon ":"
+					    IdentifierExpression
+					      Identifier "u32"
+					  Comma ","
+					  ContainerField
+					    Identifier "b"
+					    Colon ":"
+					    IdentifierExpression
+					      Identifier "u32"
+					    Assign "="
+					    LiteralExpression
+					      IntegerLiteral "0"
+					  Comma ","
+					  FnDeclaration
+					    PubKeyword "pub"
+					    FnKeyword "fn"
+					    Identifier "sum"
+					    ParameterList
+					      LeftParen "("
+					      RightParen ")"
+					    IdentifierExpression
+					      Identifier "u32"
+					    Block
+					      LeftBrace "{"
+					      ExpressionStatement
+					        ReturnExpression
+					          ReturnKeyword "return"
+					          LiteralExpression
+					            IntegerLiteral "0"
+					        Semicolon ";"
+					      RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
+
+		@Test
+		fun `recovers when semicolon is used instead of comma between struct fields`() {
+			val source = """
+				const S = struct {
+				    x: i32;
+				    y: u32,
+				};
+			""".trimIndent()
+			val stream = assertTree(
+				source = source,
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "S"
+					    Assign "="
+					    StructType
+					      StructKeyword "struct"
+					      LeftBrace "{"
+					      ContainerField
+					        Identifier "x"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "i32"
+					      UnexpectedTokens
+					        Semicolon ";"
+					      ContainerField
+					        Identifier "y"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "u32"
+					      Comma ","
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = stream,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Comma),
+				startOffset = source.indexOf(';'),
+				width = 1,
+			)
+		}
+
+		@Test
+		fun `recovers when field omits type or trailing comma before next member`() {
+			val missingType = assertTree(
+				source = "const S = struct { x: = 0, y: u32 };",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "S"
+					    Assign "="
+					    StructType
+					      StructKeyword "struct"
+					      LeftBrace "{"
+					      ContainerField
+					        Identifier "x"
+					        Colon ":"
+					        PlaceholderExpression
+					        Assign "="
+					        LiteralExpression
+					          IntegerLiteral "0"
+					      Comma ","
+					      ContainerField
+					        Identifier "y"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "u32"
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingType,
+				code = DiagnosticCode.ParserError.ExpectedExpression,
+				startOffset = "const S = struct { x:".length,
+			)
+
+			val missingComma = assertTree(
+				source = "const S = struct { x: i32 pub fn f() void {} };",
+				expectedTree = """
+					File
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "S"
+					    Assign "="
+					    StructType
+					      StructKeyword "struct"
+					      LeftBrace "{"
+					      ContainerField
+					        Identifier "x"
+					        Colon ":"
+					        IdentifierExpression
+					          Identifier "i32"
+					      Comma [synthetic]
+					      FnDeclaration
+					        PubKeyword "pub"
+					        FnKeyword "fn"
+					        Identifier "f"
+					        ParameterList
+					          LeftParen "("
+					          RightParen ")"
+					        IdentifierExpression
+					          Identifier "void"
+					        Block
+					          LeftBrace "{"
+					          RightBrace "}"
+					      RightBrace "}"
+					    Semicolon ";"
+				""",
+			)
+			assertSingleDiagnostic(
+				stream = missingComma,
+				code = DiagnosticCode.ParserError.ExpectedToken(TokenKind.Comma),
+				startOffset = "const S = struct { x: i32".length,
+			)
+		}
+	}
 }

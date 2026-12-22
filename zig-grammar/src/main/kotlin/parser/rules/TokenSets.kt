@@ -24,7 +24,7 @@ internal val JUMP_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.ResumeKeyword,
 )
 
-internal val CONTAINER_MEMBER_SYNC: TokenSet = TokenSet.of(
+internal val CONTAINER_DECL_SYNC: TokenSet = TokenSet.of(
 	TokenKind.DocComment,
 	TokenKind.FnKeyword,
 	TokenKind.TestKeyword,
@@ -62,14 +62,9 @@ internal val CONTAINER_KEYWORDS: TokenSet = TokenSet.of(
 
 internal val CONTAINER_TYPE_START: TokenSet = CONTAINER_LAYOUT_KEYWORDS + CONTAINER_KEYWORDS
 
-internal val TYPE_START: TokenSet = TokenSet.of(
+internal val CONTAINER_FIELD_START: TokenSet = TokenSet.of(
 	TokenKind.Identifier,
 	TokenKind.BlankIdentifier,
-	TokenKind.IntegerLiteral,
-	TokenKind.FloatLiteral,
-	TokenKind.CharLiteral,
-	TokenKind.StringLiteral,
-	TokenKind.MultilineStringPart,
 	TokenKind.LeftParen,
 	TokenKind.Dot,
 	TokenKind.ErrorKeyword,
@@ -80,9 +75,19 @@ internal val TYPE_START: TokenSet = TokenSet.of(
 	TokenKind.Asterisk,
 	TokenKind.Repeat,
 	TokenKind.LeftBracket,
+) + CONTROL_FLOW_KEYWORDS + CONTAINER_TYPE_START
+
+internal val CONTAINER_MEMBER_START: TokenSet = CONTAINER_DECL_SYNC + CONTAINER_FIELD_START
+
+internal val TYPE_START: TokenSet = CONTAINER_FIELD_START + TokenSet.of(
+	TokenKind.IntegerLiteral,
+	TokenKind.FloatLiteral,
+	TokenKind.CharLiteral,
+	TokenKind.StringLiteral,
+	TokenKind.MultilineStringPart,
 	TokenKind.FnKeyword,
 	TokenKind.ComptimeKeyword,
-) + CONTROL_FLOW_KEYWORDS + CONTAINER_TYPE_START
+)
 
 internal val EXPRESSION_START: TokenSet = TYPE_START + PREFIX_EXPR_OPS + JUMP_KEYWORDS + TokenSet.of(
 	TokenKind.LeftBrace,
