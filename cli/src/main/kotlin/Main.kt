@@ -25,5 +25,5 @@ public class Zigocracy : NoOpCliktCommand() {
 
 public fun main(args: Array<String>) =
 	Zigocracy()
-		.subcommands(CheckZon(), CheckSyntaxCommand(), HighlightSyntaxCommand(), LspServerCommand())
+		.subcommands(CheckSyntaxCommand(), HighlightSyntaxCommand(), LspServerCommand())
 		.main(args)

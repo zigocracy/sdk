@@ -59,69 +59,6 @@ Now that the shortcut is active, you are ready to run the toolchain.
 
 ## Commands
 
-### `check-zon`
-
-This command checks whether your ZON files are well-formed and
-highlights any syntax errors.
-
-#### Syntax
-
-```shell
-zigocracy check-zon <paths>...
-```
-
-#### Examples
-
-Check a single file:
-```shell
-zigocracy check-zon build.zon
-```
-
-Check an entire folder recursively:
-```shell
-zigocracy check-zon ./src
-```
-
-Check multiple files and folders at once:
-```shell
-zigocracy check-zon package.zon build.zon ./internal/config
-```
-
-#### File validation
-
-Here is how a successful syntax check looks:
-
-```text
-─── build.zon ───
-  ✓ Valid ZON
-```
-
-If the parser encounters a syntax error, it points directly to the issue:
-
-```text
-─── libs/zap/build.zon ───
-  ✗ Expected '}', got ''
-    at line 12, column 5
-    author = "zig-team"
-    ^── here
-```
-
-#### Multi-file summaries
-
-If the command evaluates more than one file, it appends a brief summary
-at the bottom to show the overall results.
-
-```text
-─── Summary ───
-  ✓ 2 files: 1 passed, 1 failed
-```
-
-#### Exit codes
-
-* `0` — Success. The tool validated all files, and found no syntax errors.
-* `1` — Syntax error. One or more files contain broken or invalid ZON syntax.
-* `2` — No files found. Scanned paths contain no `.zon` files to validate.
-
 ### `highlight-syntax`
 
 Print Zig source files with full syntax highlighting like a cat tool.
@@ -163,31 +100,44 @@ zigocracy highlight-syntax --theme=light main.zig
 
 ### `check-syntax`
 
-Check Zig source files for syntax errors and report them.
+Check Zig and ZON files for syntax errors and report them.
 
 #### Syntax
 
 ```shell
-zigocracy check-syntax [OPTIONS] <paths>...
+zigocracy check-syntax [OPTIONS] [paths]...
 ```
+
+If you omit `paths`, the command scans the current directory (`.`) recursively.
 
 #### Options
 
+* `--lang` — Language mode: `auto`, `zig`, or `zon`. Default: `auto`.
+  * `auto` detects `.zig` and `.zon` files by extension (strictly lowercase) and rejects other extensions.
+  * `zig` checks any explicitly passed file as Zig, and scans only `.zig` files in directories.
+  * `zon` checks any explicitly passed file as ZON, and scans only `.zon` files in directories.
 * `--theme` — Specify terminal visual scheme preference (`light` or `dark`). Default: `dark`.
 * `--error-style` — Format for reporting syntax errors (`gnu`, `rich`, or `rich-<N>` where `<N>` is the context line count). Default: `rich` (evaluates to 3 lines of context).
 
 #### Examples
 
-Check a single file with default reporting options:
+Check all `.zig` and `.zon` files in the current directory:
 
 ```shell
-zigocracy check-syntax main.zig
+zigocracy check-syntax
 ```
 
-Scan an entire directory recursively:
+Check a single Zig or ZON file:
 
 ```shell
-zigocracy check-syntax src/
+zigocracy check-syntax main.zig build.zig.zon
+```
+
+Check only `.zon` files in a directory, or force ZON mode on a file with another extension:
+
+```shell
+zigocracy check-syntax --lang zon src/
+zigocracy check-syntax --lang zon manifest.txt
 ```
 
 Print compiler diagnostics in the standard single-line GNU format:
@@ -206,7 +156,7 @@ zigocracy check-syntax --error-style=rich-5 src/
 
 * `0` — Success. All analyzed files are syntactically correct.
 * `1` — Syntax error. One or more files contain invalid syntax or failed processing.
-* `2` — No files found. Scanned paths contain no `.zig` files to process.
+* `2` — No files found. Scanned paths contain no matching `.zig` or `.zon` files.
 
 ### `lsp-server`
 
@@ -280,8 +230,6 @@ Starting LSP server on TCP port 5444 (waiting for client connection...)
 Client connected from /127.0.0.1:53241
 LSP session established. Processing client requests...
 ```
-
-#### Exit codes
 
 #### Exit codes
 

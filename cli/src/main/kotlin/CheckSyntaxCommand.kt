@@ -16,9 +16,12 @@ import com.zigocracy.sdk.cli.diagnostics.RichDiagnosticsFormatter
 import com.zigocracy.sdk.cli.syntax_highlight.DarkSyntaxHighlightTheme
 import com.zigocracy.sdk.cli.syntax_highlight.LightSyntaxHighlightTheme
 import com.zigocracy.sdk.zig.parser.Parser
+import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.text.LoadResult
 import com.zigocracy.sdk.zig.text.SourceFile
 import com.zigocracy.sdk.zig.text.impl.SourceFileTextStream
+import com.zigocracy.sdk.zig.zon.toZonAst
+import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
@@ -26,11 +29,18 @@ import kotlin.io.path.walk
 
 internal class CheckSyntaxCommand : CliktCommand(name = "check-syntax") {
 	override fun help(context: Context): String =
-		"Check Zig source files for syntax errors and report them."
+		"Check Zig and ZON files for syntax errors and report them."
 
-	private val targets by argument(name = "paths")
+	private val targets by argument(name = "paths", help = "Files or directories to check (defaults to `.`)")
 		.path(mustExist = true, canBeFile = true, canBeDir = true)
-		.multiple(required = true)
+		.multiple(default = listOf(Path.of(".")))
+
+	private val lang by option(
+		"--lang",
+		help = "Language mode: 'auto', 'zig', or 'zon'"
+	).enum<LangMode> { it.name.lowercase() }.default(LangMode.Auto)
+
+	enum class LangMode { Auto, Zig, Zon; }
 
 	private val themeMode by option(
 		"--theme",
@@ -74,11 +84,17 @@ internal class CheckSyntaxCommand : CliktCommand(name = "check-syntax") {
 			ThemeMode.Light -> LightSyntaxHighlightTheme
 		}
 
+		val directoryExtensions = when (lang) {
+			LangMode.Auto -> setOf("zig", "zon")
+			LangMode.Zig -> setOf("zig")
+			LangMode.Zon -> setOf("zon")
+		}
+
 		val files = targets.flatMap { path ->
 			try {
 				if (path.isDirectory()) {
 					path.walk().filter {
-						it.isRegularFile() && it.extension.equals("zig", ignoreCase = true)
+						it.isRegularFile() && it.extension in directoryExtensions
 					}.toList()
 				} else {
 					listOf(path)
@@ -101,16 +117,18 @@ internal class CheckSyntaxCommand : CliktCommand(name = "check-syntax") {
 			.distinctBy { it.toAbsolutePath().normalize().toString() }
 
 		if (files.isEmpty()) {
-			echo("No .zig files found in the provided paths")
+			val expected = directoryExtensions.joinToString(" or ") { ".$it" }
+			echo("No $expected files found in the provided paths")
 			throw ProgramResult(2)
 		}
 
+		val allowedExtensions = if (lang == LangMode.Auto) setOf("zig", "zon") else null
 		var totalErrors = 0
 
 		for (path in files) {
-			when (val loadResult = SourceFile.load(path)) {
+			when (val loadResult = SourceFile.load(path, allowedExtensions)) {
 				is LoadResult.InvalidExtension -> {
-					echo("  ✗ Error: Invalid extension '.${loadResult.extension}'. Expected '.zig'")
+					echo("  ✗ Error: Invalid extension '.${loadResult.extension}'. Expected '.zig' or '.zon' (or pass --lang zig|zon)")
 					totalErrors++
 				}
 
@@ -123,11 +141,22 @@ internal class CheckSyntaxCommand : CliktCommand(name = "check-syntax") {
 				is LoadResult.Success -> {
 					try {
 						val sourceFile = loadResult.file
-						val stream = Parser.parseSyntax(SourceFileTextStream(sourceFile))
+						val isZon = when (lang) {
+							LangMode.Auto -> path.extension == "zon"
+							LangMode.Zon -> true
+							LangMode.Zig -> false
+						}
+
+						val stream = if (isZon) {
+							val rawStream = Parser.parseZon(SourceFileTextStream(sourceFile))
+							val zonDoc = rawStream.toZonAst(sourceFile.text)
+							SyntaxStream(rawStream.events, zonDoc.diagnostics)
+						} else {
+							Parser.parseSyntax(SourceFileTextStream(sourceFile))
+						}
 
 						if (stream.diagnostics.isNotEmpty()) {
 							totalErrors += stream.diagnostics.size
-
 							formatter.report(terminal, path, sourceFile, stream, theme)
 						}
 					} catch (e: Exception) {

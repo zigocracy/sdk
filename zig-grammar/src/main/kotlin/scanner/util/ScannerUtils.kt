@@ -14,11 +14,6 @@ internal object ScannerUtils {
 		else -> false
 	}
 
-	fun isSimpleEscape(c: Char): Boolean = when (c) {
-		'n', 'r', 't', '\\', '\'', '"' -> true
-		else -> false
-	}
-
 	//
 
 	fun getBinaryValue(c: Char): Int? = when (c) {
@@ -87,7 +82,6 @@ internal object ScannerUtils {
 
 internal fun Char.isZigHorizontalWhitespace(): Boolean = ScannerUtils.isHorizontalWhitespace(this)
 internal fun Char.isZigVerticalWhitespace(): Boolean = ScannerUtils.isVerticalWhitespace(this)
-internal fun Char.isZigSimpleEscape(): Boolean = ScannerUtils.isSimpleEscape(this)
 
 internal fun Char.isZigBinaryDigit(): Boolean = ScannerUtils.isBinaryDigit(this)
 internal fun Char.isZigOctalDigit(): Boolean = ScannerUtils.isOctalDigit(this)

@@ -2,6 +2,7 @@ package com.zigocracy.sdk.zig.scanner.util
 
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
+import com.zigocracy.sdk.zig.literals.NumberBase
 import com.zigocracy.sdk.zig.text.CodeUnits
 import com.zigocracy.sdk.zig.text.TextReader
 
@@ -43,10 +44,10 @@ internal class NumberAccumulator(
 						isFloat = true
 
 						// Examples of signed exponent scales:
-						// - "1e+10" -> Atomic consumption of '+' via base prevents its separation as a binary operator.
-						// - "1e-5"  -> Atomic consumption of '-' via base prevents its separation as a binary operator.
+						// - "1e+10" -> Atomic consumption of '+' prevents its separation as a binary operator.
+						// - "1e-5"  -> Atomic consumption of '-' prevents its separation as a binary operator.
 						// - "1e4"   -> No sign detected; signStep is 0, advancing pointer by 1 character.
-						val signStep = base.consumeExponentSign(reader, currentWidth)
+						val signStep = consumeExponentSign(currentWidth)
 						currentWidth += 1 + signStep
 						continue
 					}
@@ -99,5 +100,10 @@ internal class NumberAccumulator(
 				else -> break
 			}
 		}
+	}
+
+	private fun consumeExponentSign(width: CodeUnits): CodeUnits {
+		val next = reader.peekChar(width + 1)
+		return if (next == '+' || next == '-') 1 else 0
 	}
 }
