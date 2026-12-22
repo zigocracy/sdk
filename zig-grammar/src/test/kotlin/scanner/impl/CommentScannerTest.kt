@@ -1,8 +1,8 @@
 package com.zigocracy.sdk.zig.scanner.impl
 
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.runScanner
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.impl.StringTextStream
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -98,7 +98,7 @@ class CommentScannerTest {
 
 			val error = diagnostics[0]
 			assertEquals(DiagnosticCode.CommentError.AmbiguousCommentStyle, error.code)
-			assertEquals(0, error.offset)
+			assertEquals(0, error.startOffset)
 			assertEquals(4, error.width) // Underlines exactly the "////" prefix
 		}
 	}

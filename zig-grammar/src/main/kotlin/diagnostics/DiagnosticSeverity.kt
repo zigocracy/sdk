@@ -1,4 +1,4 @@
-package com.zigocracy.sdk.zig.shared
+package com.zigocracy.sdk.zig.diagnostics
 
 enum class DiagnosticSeverity {
 	Error,

@@ -1,7 +1,7 @@
 package com.zigocracy.sdk.zig.scanner.util
 
-import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.text.CodeUnits
 import com.zigocracy.sdk.zig.text.TextReader
 
@@ -27,7 +27,7 @@ internal class NumberAccumulator(
 
 	private var hasDecimalPoint: Boolean = false
 
-	fun accumulate(diagnostics: MutableList<ScanDiagnostics>) {
+	fun accumulate(diagnostics: MutableList<TokenDiagnostic>) {
 		while (true) {
 			val c = reader.peekChar(currentWidth) ?: break
 
@@ -83,9 +83,9 @@ internal class NumberAccumulator(
 					// - "1.2.3" -> Second dot triggers a diagnostic error but remains consumed to preserve stable token width.
 					if (hasDecimalPoint) {
 						diagnostics.add(
-							ScanDiagnostics(
+							TokenDiagnostic(
 								code = DiagnosticCode.NumberError.MultipleDecimalPoints,
-								offset = currentWidth,
+								startOffset = currentWidth,
 								width = 1
 							)
 						)

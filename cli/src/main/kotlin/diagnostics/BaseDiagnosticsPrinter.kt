@@ -4,15 +4,12 @@ import com.github.ajalt.mordant.rendering.TextColors.*
 import com.github.ajalt.mordant.rendering.TextStyles.bold
 import com.github.ajalt.mordant.rendering.TextStyles.reset
 import com.github.ajalt.mordant.terminal.Terminal
-import com.zigocracy.sdk.cli.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
 import com.zigocracy.sdk.cli.syntax_highlight.TokenStyleApplier
-import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
-import com.zigocracy.sdk.zig.shared.DiagnosticSeverity
-import com.zigocracy.sdk.zig.syntax.NodeEvent
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity
+import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
-import com.zigocracy.sdk.zig.syntax.SyntaxStreamVisitor
 import com.zigocracy.sdk.zig.syntax.TokenEvent
 import com.zigocracy.sdk.zig.text.LineMap
 import com.zigocracy.sdk.zig.text.SourceFile
@@ -24,27 +21,17 @@ internal abstract class BaseDiagnosticsPrinter(
 	protected val sourceFile: SourceFile,
 	protected val stream: SyntaxStream,
 	protected val theme: SyntaxHighlightTheme
-) : SyntaxStreamVisitor {
-	private var currentAbsoluteOffset = 0
-
-	final override fun enterNode(index: Int, event: NodeEvent): Boolean = true
-	final override fun leaveNode(index: Int, event: NodeEvent) {}
-
-	final override fun visitToken(index: Int, event: TokenEvent, diagnostics: List<TokenDiagnostic>) {
-		if (diagnostics.isNotEmpty()) {
-			val lineMap = sourceFile.lineMap
-			for (diag in diagnostics) {
-				val absoluteErrorOffset = currentAbsoluteOffset + diag.startOffset
-				val coordinates = lineMap.getCoordinates(absoluteErrorOffset)
-
-				onDiagnosticFound(diag, coordinates)
-				terminal.println()
-			}
+) {
+	fun printAll() {
+		val lineMap = sourceFile.lineMap
+		for (diag in stream.diagnostics) {
+			val coordinates = lineMap.getCoordinates(diag.startOffset)
+			onDiagnosticFound(diag, coordinates)
+			terminal.println()
 		}
-		currentAbsoluteOffset += event.width
 	}
 
-	protected abstract fun onDiagnosticFound(diagnostic: TokenDiagnostic, coordinates: LineMap.Coordinates)
+	protected abstract fun onDiagnosticFound(diagnostic: SyntaxDiagnostic, coordinates: LineMap.Coordinates)
 
 	protected fun buildSeverity(diagnosticCode: DiagnosticCode): String {
 		val (style, text) = when (diagnosticCode.severity) {
@@ -54,10 +41,16 @@ internal abstract class BaseDiagnosticsPrinter(
 		return style(text)
 	}
 
-	protected fun buildNote(diagnosticCode: DiagnosticCode): String? {
-		val noteContent = EnglishDiagnosticLocalizer.getNote(diagnosticCode) ?: return null
+	protected fun buildNote(noteContent: String?): String? {
+		if (noteContent == null) return null
 		val notePrefix = (cyan + bold)("note")
 		return "$notePrefix: $noteContent"
+	}
+
+	protected fun buildHelp(helpContent: String?): String? {
+		if (helpContent == null) return null
+		val helpPrefix = (green + bold)("help")
+		return "$helpPrefix: $helpContent"
 	}
 
 	protected fun buildSourceLine(lineIndex: Int): String {
@@ -78,9 +71,13 @@ internal abstract class BaseDiagnosticsPrinter(
 								.replace("\n", "")
 								.replace("\r", "")
 
-						val tokenDiagnostics = stream.diagnostics[index] ?: emptyList()
-
-						val formattedToken = TokenStyleApplier.applyStyles(rawTokenText, event, tokenDiagnostics, theme)
+						val formattedToken = TokenStyleApplier.applyStyles(
+							rawText = rawTokenText,
+							event = event,
+							tokenStartOffset = trackerOffset,
+							diagnostics = stream.diagnostics,
+							theme = theme
+						)
 						append(formattedToken)
 					}
 

@@ -126,7 +126,7 @@ internal class CheckSyntaxCommand : CliktCommand(name = "check-syntax") {
 						val stream = Parser.parseSyntax(SourceFileTextStream(sourceFile))
 
 						if (stream.diagnostics.isNotEmpty()) {
-							totalErrors += stream.diagnostics.values.sumOf { it.size }
+							totalErrors += stream.diagnostics.size
 
 							formatter.report(terminal, path, sourceFile, stream, theme)
 						}

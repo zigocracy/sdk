@@ -5,8 +5,8 @@ import com.github.ajalt.mordant.rendering.TextColors.white
 import com.github.ajalt.mordant.rendering.TextStyle
 import com.github.ajalt.mordant.rendering.TextStyles.bold
 import com.github.ajalt.mordant.rendering.TextStyles.underline
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
-import com.zigocracy.sdk.zig.shared.DiagnosticSeverity
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.syntax.VisualGroup
 import com.zigocracy.sdk.zig.syntax.classifyToVisualGroup

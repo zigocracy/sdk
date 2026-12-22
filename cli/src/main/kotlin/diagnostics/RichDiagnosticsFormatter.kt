@@ -4,11 +4,10 @@ import com.github.ajalt.mordant.rendering.TextAlign
 import com.github.ajalt.mordant.rendering.TextColors.gray
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.widgets.Panel
-import com.zigocracy.sdk.cli.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
-import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
+import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
+import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
-import com.zigocracy.sdk.zig.syntax.traverseFromRoot
 import com.zigocracy.sdk.zig.text.LineMap
 import com.zigocracy.sdk.zig.text.SourceFile
 import java.nio.file.Path
@@ -22,7 +21,7 @@ internal class RichDiagnosticsFormatter(val contextSize: Int) : DiagnosticsForma
 		theme: SyntaxHighlightTheme
 	) {
 		val printer = RichStreamPrinter(terminal, path, sourceFile, stream, theme, contextSize)
-		stream.traverseFromRoot(printer)
+		printer.printAll()
 	}
 }
 
@@ -35,13 +34,16 @@ internal class RichStreamPrinter(
 	val contextSize: Int,
 ) : BaseDiagnosticsPrinter(terminal, path, sourceFile, stream, theme) {
 
-	override fun onDiagnosticFound(diagnostic: TokenDiagnostic, coordinates: LineMap.Coordinates) {
+	override fun onDiagnosticFound(diagnostic: SyntaxDiagnostic, coordinates: LineMap.Coordinates) {
 		val severity = buildSeverity(diagnostic.code)
-		val message = EnglishDiagnosticLocalizer.getMessage(diagnostic.code)
+		val presentation = EnglishDiagnosticLocalizer.localize(diagnostic.code)
 
-		terminal.println("$severity: $message")
-		buildNote(diagnostic.code)?.let { note ->
+		terminal.println("$severity: ${presentation.message}")
+		buildNote(presentation.note)?.let { note ->
 			terminal.println(note)
+		}
+		buildHelp(presentation.help)?.let { help ->
+			terminal.println(help)
 		}
 		printRichContextBox(coordinates.line - 1)
 	}

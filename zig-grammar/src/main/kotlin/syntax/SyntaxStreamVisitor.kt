@@ -1,7 +1,5 @@
 package com.zigocracy.sdk.zig.syntax
 
-import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
-
 /**
  * A visitor for processing a syntax stream in its logical order.
  *
@@ -11,10 +9,8 @@ import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 interface SyntaxStreamVisitor {
 	/**
 	 * Called when a terminal token is reached.
-	 *
-	 * Position offsets in the provided [diagnostics] are measured from the start of this token.
 	 */
-	fun visitToken(index: Int, event: TokenEvent, diagnostics: List<TokenDiagnostic>) {}
+	fun visitToken(index: Int, event: TokenEvent) {}
 
 	/**
 	 * Called when entering a syntax node, before its children are processed.
@@ -37,7 +33,7 @@ interface SyntaxStreamVisitor {
  * Each node is visited via [SyntaxStreamVisitor.enterNode] before traversing its children,
  * followed by [SyntaxStreamVisitor.leaveNode] once all descendant nodes and tokens have
  * been processed. Terminal tokens are delivered to [SyntaxStreamVisitor.visitToken] in
- * their source order with any attached diagnostics.
+ * their source order.
  *
  * If [SyntaxStreamVisitor.enterNode] returns `false`, the subtree is pruned and
  * traversal resumes at the next sibling.
@@ -52,8 +48,7 @@ fun SyntaxStream.traverseFromRoot(visitor: SyntaxStreamVisitor) {
 		val index = cursor.index
 		when (val event = cursor.event) {
 			is TokenEvent -> {
-				val tokenDiagnostics = diagnostics.getOrDefault(index, emptyList())
-				visitor.visitToken(index, event, tokenDiagnostics)
+				visitor.visitToken(index, event)
 
 				if (!cursor.forward()) {
 					if (!cursor.ascendAndLeave(visitor)) break

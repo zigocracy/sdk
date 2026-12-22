@@ -1,8 +1,8 @@
 package com.zigocracy.sdk.zig.scanner.impl
 
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.runScanner
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.impl.StringTextStream
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -119,7 +119,7 @@ class IdentifierScannerTest {
 
 			val error = diagnostics[0]
 			assertEquals(DiagnosticCode.StringError.UnterminatedString, error.code)
-			assertEquals(prefix.length, error.offset)
+			assertEquals(prefix.length, error.startOffset)
 			assertEquals(0, error.width)
 		}
 

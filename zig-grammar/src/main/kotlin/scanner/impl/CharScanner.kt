@@ -1,13 +1,13 @@
 package com.zigocracy.sdk.zig.scanner.impl
 
-import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.Scanner
 import com.zigocracy.sdk.zig.scanner.util.EscapeSequence
 import com.zigocracy.sdk.zig.scanner.util.RecoveryContext
 import com.zigocracy.sdk.zig.scanner.util.isZigHorizontalWhitespace
 import com.zigocracy.sdk.zig.scanner.util.isZigVerticalWhitespace
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.TextReader
 
@@ -21,7 +21,7 @@ internal object CharScanner : Scanner {
 		val firstChar = reader.peekChar()!!
 		if (firstChar != '\'') return ScanResult.NoMatch
 
-		val diagnostics = mutableListOf<ScanDiagnostics>()
+		val diagnostics = mutableListOf<TokenDiagnostic>()
 		var width = 1 // Consume opening single quote
 
 		var isOverlong = false
@@ -35,7 +35,7 @@ internal object CharScanner : Scanner {
 			when {
 				// 1. End of file or vertical newline boundary reached
 				c == null || c.isZigVerticalWhitespace() -> {
-					diagnostics.add(ScanDiagnostics(DiagnosticCode.CharError.UnterminatedChar, 0, width))
+					diagnostics.add(TokenDiagnostic(DiagnosticCode.CharError.UnterminatedChar, 0, width))
 					return ScanResult.Matched(TokenKind.CharLiteral, width, diagnostics)
 				}
 
@@ -43,7 +43,7 @@ internal object CharScanner : Scanner {
 				c == context.terminalChar -> {
 					width++
 					if (charCount == 0) {
-						diagnostics.add(ScanDiagnostics(DiagnosticCode.CharError.EmptyCharLiteral, 0, width))
+						diagnostics.add(TokenDiagnostic(DiagnosticCode.CharError.EmptyCharLiteral, 0, width))
 					}
 					break
 				}
@@ -63,14 +63,14 @@ internal object CharScanner : Scanner {
 						if (charCount > 1) isOverlong = true
 					} else {
 						// Trailing whitespace segment heading to a crash boundary. Halt immediately.
-						diagnostics.add(ScanDiagnostics(DiagnosticCode.CharError.UnterminatedChar, 0, width))
+						diagnostics.add(TokenDiagnostic(DiagnosticCode.CharError.UnterminatedChar, 0, width))
 						return ScanResult.Matched(TokenKind.CharLiteral, width, diagnostics)
 					}
 				}
 
-				// 5. Standard body character data
+				// 5. Standard body character data (count a UTF-16 surrogate pair as one Unicode code point)
 				else -> {
-					width++
+					width += if (c.isHighSurrogate() && reader.peekChar(width + 1)?.isLowSurrogate() == true) 2 else 1
 					charCount++
 					if (charCount > 1) isOverlong = true
 				}
@@ -79,9 +79,9 @@ internal object CharScanner : Scanner {
 
 		if (isOverlong) {
 			diagnostics.add(
-				ScanDiagnostics(
+				TokenDiagnostic(
 					code = DiagnosticCode.CharError.OverlongCharLiteral,
-					offset = 0,
+					startOffset = 0,
 					width = width
 				)
 			)

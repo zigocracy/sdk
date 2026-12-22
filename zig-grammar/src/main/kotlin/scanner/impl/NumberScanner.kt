@@ -1,12 +1,12 @@
 package com.zigocracy.sdk.zig.scanner.impl
 
-import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.Scanner
 import com.zigocracy.sdk.zig.scanner.util.NumberAccumulator
 import com.zigocracy.sdk.zig.scanner.util.NumberBase
 import com.zigocracy.sdk.zig.scanner.util.isZigDecimalDigit
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.TextReader
 
@@ -15,7 +15,7 @@ internal object NumberScanner : Scanner {
 		val firstChar = reader.peekChar()!!
 		if (!firstChar.isZigDecimalDigit()) return ScanResult.NoMatch
 
-		val localDiagnostics = mutableListOf<ScanDiagnostics>()
+		val localDiagnostics = mutableListOf<TokenDiagnostic>()
 
 		// Step 1: Identify radix prefix and initial scanner step bounds
 		val (base, initialWidth) = resolveNumberBase(reader, firstChar, localDiagnostics)
@@ -25,7 +25,7 @@ internal object NumberScanner : Scanner {
 		if (base != NumberBase.Decimal) {
 			val nextChar = reader.peekChar(width)
 			if (nextChar == null || !base.isValidDigit(nextChar)) {
-				localDiagnostics.add(ScanDiagnostics(DiagnosticCode.NumberError.MissingDigitAfterBase, offset = 0, width = width))
+				localDiagnostics.add(TokenDiagnostic(DiagnosticCode.NumberError.MissingDigitAfterBase, startOffset = 0, width = width))
 				return ScanResult.Matched(TokenKind.IntegerLiteral, width, localDiagnostics)
 			}
 		}
@@ -52,7 +52,7 @@ internal object NumberScanner : Scanner {
 	private fun resolveNumberBase(
 		reader: TextReader,
 		firstChar: Char,
-		diagnostics: MutableList<ScanDiagnostics>
+		diagnostics: MutableList<TokenDiagnostic>
 	): Pair<NumberBase, Int> {
 		if (firstChar != '0') return NumberBase.Decimal to 1
 
@@ -67,14 +67,14 @@ internal object NumberScanner : Scanner {
 			'.', 'e', 'E', null -> NumberBase.Decimal to 1
 			else -> {
 				if (next.isZigDecimalDigit()) {
-					diagnostics.add(ScanDiagnostics(DiagnosticCode.NumberError.LeadingZero, offset = 0, width = 2))
+					diagnostics.add(TokenDiagnostic(DiagnosticCode.NumberError.LeadingZero, startOffset = 0, width = 2))
 				}
 				NumberBase.Decimal to 1
 			}
 		}
 	}
 
-	private fun validateNumberLiteral(text: String, base: NumberBase, diagnostics: MutableList<ScanDiagnostics>) {
+	private fun validateNumberLiteral(text: String, base: NumberBase, diagnostics: MutableList<TokenDiagnostic>) {
 		if (text.isEmpty()) return
 
 		val startOffset = if (base == NumberBase.Decimal) 0 else 2
@@ -83,8 +83,8 @@ internal object NumberScanner : Scanner {
 		// - "42_"   -> Triggers MalformedUnderscore diagnostic exactly at the final index.
 		if (text.last() == '_') {
 			diagnostics.add(
-				ScanDiagnostics(
-					code = DiagnosticCode.NumberError.MalformedUnderscore, offset = text.length - 1, width = 1
+				TokenDiagnostic(
+					code = DiagnosticCode.NumberError.MalformedUnderscore, startOffset = text.length - 1, width = 1
 				)
 			)
 		}
@@ -110,10 +110,10 @@ internal object NumberScanner : Scanner {
 			// - "3._14" -> Flags index (i + 1) as MalformedUnderscore.
 			if (c == '.') {
 				if (i > 0 && text[i - 1] == '_') {
-					diagnostics.add(ScanDiagnostics(DiagnosticCode.NumberError.MalformedUnderscore, offset = i - 1, width = 1))
+					diagnostics.add(TokenDiagnostic(DiagnosticCode.NumberError.MalformedUnderscore, startOffset = i - 1, width = 1))
 				}
 				if (i < text.length - 1 && text[i + 1] == '_') {
-					diagnostics.add(ScanDiagnostics(DiagnosticCode.NumberError.MalformedUnderscore, offset = i + 1, width = 1))
+					diagnostics.add(TokenDiagnostic(DiagnosticCode.NumberError.MalformedUnderscore, startOffset = i + 1, width = 1))
 				}
 				continue
 			}
@@ -129,8 +129,8 @@ internal object NumberScanner : Scanner {
 
 			if (!isValid) {
 				diagnostics.add(
-					ScanDiagnostics(
-						code = DiagnosticCode.NumberError.InvalidDigit, offset = i, width = 1
+					TokenDiagnostic(
+						code = DiagnosticCode.NumberError.InvalidDigit, startOffset = i, width = 1
 					)
 				)
 			}
@@ -146,9 +146,9 @@ internal object NumberScanner : Scanner {
 
 			if (isTrailingMarker || isTrailingSign) {
 				diagnostics.add(
-					ScanDiagnostics(
+					TokenDiagnostic(
 						code = DiagnosticCode.NumberError.MissingExponentDigits,
-						offset = text.length - 1,
+						startOffset = text.length - 1,
 						width = 1
 					)
 				)

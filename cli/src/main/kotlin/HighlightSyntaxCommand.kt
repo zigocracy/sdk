@@ -94,6 +94,7 @@ internal class HighlightSyntaxCommand : CliktCommand(name = "highlight-syntax") 
 						val highlighter = HighlightPrinter(
 							terminal = terminal,
 							sourceFile = sourceFile,
+							diagnostics = stream.diagnostics,
 							theme = theme
 						)
 

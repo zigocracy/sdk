@@ -37,6 +37,7 @@ enum class TokenKind : SyntaxKind {
 
 	Concat,            // ++
 	Repeat,            // **
+	ErrorSetMerge,     // ||
 
 	Equals,            // ==
 	NotEquals,         // !=
@@ -48,7 +49,6 @@ enum class TokenKind : SyntaxKind {
 	BitwiseAnd,        // &
 	BitwiseOr,         // |
 	BitwiseXor,        // ^
-	LogicalOr,         // ||
 	Shl,               // <<
 	Shr,               // >>
 
@@ -97,6 +97,7 @@ enum class TokenKind : SyntaxKind {
 	AnyframeKeyword,
 	AnytypeKeyword,
 	AsmKeyword,
+	BitpackKeyword,
 	BreakKeyword,
 	CallconvKeyword,
 	CatchKeyword,
@@ -149,16 +150,35 @@ enum class TokenKind : SyntaxKind {
 	// endregion
 
 	// region Trivia
+
+	// region Layout Trivia
 	Whitespace,
 	Newline,
-
 	Comment,
+	// endregion
+
+	// region Doc Comments
 	DocComment,
 	TopLevelDocComment,
 	// endregion
 
+	// endregion
+
 	/** Source text that is not part of any valid lexical token. */
 	UnrecognizedToken;
+
+	/**
+	 * True if this token belongs to layout trivia.
+	 *
+	 * Trivia in Zigocracy is divided into two categories:
+	 * - **Layout trivia:** formatting and regular comments outside grammar rules.
+	 * - **Doc comments:** documentation comments whose placement is part of Zig's grammar.
+	 */
+	val isLayoutTrivia: Boolean
+		get() = when (this) {
+			Whitespace, Newline, Comment -> true
+			else -> false
+		}
 }
 
 enum class NodeKind : SyntaxKind {
@@ -166,16 +186,98 @@ enum class NodeKind : SyntaxKind {
 
 	// region Declarations
 	VarDeclaration,
+	FnDeclaration,
+	TestDeclaration,
+	ComptimeDeclaration,
 	PlaceholderDeclaration,
 	// endregion
 
 	// region Expressions
 	IdentifierExpression,
+	DotIdentifierExpression,
+	ErrorAccessExpression,
+	UnreachableExpression,
 	LiteralExpression,
+	GroupedExpression,
+	UnaryExpression,
+	BinaryExpression,
+	FieldAccessExpression,
+	DereferenceExpression,
+	OptionalUnwrapExpression,
+	IndexExpression,
+	SliceExpression,
+	CallExpression,
+	BuiltinCallExpression,
+	ErrorUnionExpression,
+	InitializerExpression,
+	ReturnExpression,
+	BreakExpression,
+	ContinueExpression,
+	ResumeExpression,
+	ComptimeExpression,
+	NosuspendExpression,
+	IfExpression,
+	WhileExpression,
+	ForExpression,
+	SwitchExpression,
+	AsmExpression,
 	PlaceholderExpression,
 	// endregion
 
+	// region Types
+	OptionalType,
+	PointerType,
+	ArrayType,
+	AnyframeType,
+	FnType,
+	ErrorSetType,
+	StructType,
+	EnumType,
+	UnionType,
+	OpaqueType,
+	// endregion
+
+	// region Clauses
+	Payload,
+	/** Defines a label in scope (`blk:`) at the start of a block, loop, or switch. */
+	LabelDeclaration,
+	/** References an enclosing label (`:blk`) in a `break` or `continue` expression. */
+	LabelReference,
+	ContinueClause,
+	ForRange,
+	SwitchProng,
+	SwitchRange,
+	ErrorSetMember,
+	BackingType,
+	UnionTag,
+	ContainerField,
+	AsmOutput,
+	AsmInput,
+	AsmClobbers,
+	ArgumentList,
+	ParameterList,
+	Parameter,
+	FieldInitializer,
+	VarBinding,
+	Alignment,
+	AddrSpace,
+	LinkSection,
+	CallConv,
+	// endregion
+
 	// region Statements
-	PlaceholderStatement;
+	Block,
+	Assignment,
+	DestructuringAssignment,
+	DeferStatement,
+	ErrdeferStatement,
+	SuspendStatement,
+	ExpressionStatement,
+	PlaceholderStatement,
+	// endregion
+
+	// region Recovery
+	/** Source tokens that could not be parsed as part of the surrounding construct. */
+	UnexpectedTokens;
 	// endregion
 }

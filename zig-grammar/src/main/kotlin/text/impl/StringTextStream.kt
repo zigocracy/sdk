@@ -28,6 +28,9 @@ class StringTextStream(private val text: String) : TextStream {
 		return text.substring(startTarget, startTarget + availableWidth)
 	}
 
+	override fun charAt(offset: CodeUnits): Char? =
+		if (offset in text.indices) text[offset] else null
+
 	override fun advance(width: CodeUnits) {
 		require(width > 0) { "Cursor must move forward. Attempted to advance by: $width" }
 		textCursor += width

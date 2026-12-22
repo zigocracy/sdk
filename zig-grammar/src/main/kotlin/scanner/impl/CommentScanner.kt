@@ -1,10 +1,10 @@
 package com.zigocracy.sdk.zig.scanner.impl
 
-import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.Scanner
 import com.zigocracy.sdk.zig.scanner.util.isZigVerticalWhitespace
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.TextReader
 
@@ -13,7 +13,7 @@ internal object CommentScanner : Scanner {
 		val prefix = reader.peekString(width = 4)
 		if (!prefix.startsWith("//")) return ScanResult.NoMatch
 
-		val diagnostics = mutableListOf<ScanDiagnostics>()
+		val diagnostics = mutableListOf<TokenDiagnostic>()
 
 		// Examples of comment token classification routing:
 		// - "//! global doc"  -> Matches top-level module documentation tag.
@@ -24,7 +24,7 @@ internal object CommentScanner : Scanner {
 			prefix.startsWith("//!") -> TokenKind.TopLevelDocComment
 			prefix.startsWith("///") -> {
 				if (prefix.startsWith("////")) {
-					diagnostics.add(ScanDiagnostics(DiagnosticCode.CommentError.AmbiguousCommentStyle, 0, 4))
+					diagnostics.add(TokenDiagnostic(DiagnosticCode.CommentError.AmbiguousCommentStyle, 0, 4))
 					TokenKind.Comment
 				} else {
 					TokenKind.DocComment

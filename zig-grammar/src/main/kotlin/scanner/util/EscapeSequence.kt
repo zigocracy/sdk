@@ -1,7 +1,7 @@
 package com.zigocracy.sdk.zig.scanner.util
 
-import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
-import com.zigocracy.sdk.zig.shared.DiagnosticCode
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.text.CodeUnits
 import com.zigocracy.sdk.zig.text.TextReader
 
@@ -21,7 +21,7 @@ internal object EscapeSequence {
 		reader: TextReader,
 		base: CodeUnits,
 		context: RecoveryContext,
-		diagnostics: MutableList<ScanDiagnostics>
+		diagnostics: MutableList<TokenDiagnostic>
 	): CodeUnits {
 		if (reader.peekChar(base) != '\\') return 0
 
@@ -39,9 +39,9 @@ internal object EscapeSequence {
 					val malformedWidth = if (isNewline) 1 else 2
 
 					diagnostics.add(
-						ScanDiagnostics(
+						TokenDiagnostic(
 							code = DiagnosticCode.StringError.UnknownEscapeSequence,
-							offset = base,
+							startOffset = base,
 							width = malformedWidth
 						)
 					)
@@ -55,7 +55,7 @@ internal object EscapeSequence {
 		reader: TextReader,
 		base: CodeUnits,
 		context: RecoveryContext,
-		diagnostics: MutableList<ScanDiagnostics>
+		diagnostics: MutableList<TokenDiagnostic>
 	): CodeUnits {
 		val hexChunk = reader.peekString(offset = base, width = 4)
 
@@ -89,9 +89,9 @@ internal object EscapeSequence {
 		}
 
 		diagnostics.add(
-			ScanDiagnostics(
+			TokenDiagnostic(
 				code = DiagnosticCode.StringError.MalformedHexEscape,
-				offset = base,
+				startOffset = base,
 				width = malformedWidth
 			)
 		)
@@ -108,7 +108,7 @@ internal object EscapeSequence {
 		reader: TextReader,
 		base: CodeUnits,
 		context: RecoveryContext,
-		diagnostics: MutableList<ScanDiagnostics>
+		diagnostics: MutableList<TokenDiagnostic>
 	): CodeUnits {
 		val unicodeChunk = reader.peekString(offset = base, width = 10)
 
@@ -162,9 +162,9 @@ internal object EscapeSequence {
 		}
 
 		diagnostics.add(
-			ScanDiagnostics(
+			TokenDiagnostic(
 				code = DiagnosticCode.StringError.MalformedUnicodeEscape,
-				offset = base,
+				startOffset = base,
 				width = malformedWidth
 			)
 		)

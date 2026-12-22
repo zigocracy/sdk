@@ -1,6 +1,6 @@
 package com.zigocracy.sdk.zig.scanner.impl
 
-import com.zigocracy.sdk.zig.scanner.ScanDiagnostics
+import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.Scanner
 import com.zigocracy.sdk.zig.scanner.util.isZigUserIdentifierPart
@@ -31,6 +31,7 @@ internal object IdentifierScanner : Scanner {
 
 		// --- 7 characters ---
 		"anytype" to TokenKind.AnytypeKeyword,
+		"bitpack" to TokenKind.BitpackKeyword,
 		"noalias" to TokenKind.NoaliasKeyword,
 		"suspend" to TokenKind.SuspendKeyword,
 
@@ -89,7 +90,7 @@ internal object IdentifierScanner : Scanner {
 	}
 
 	private fun scanEscapedIdentifier(reader: TextReader): ScanResult {
-		val diagnostics = mutableListOf<ScanDiagnostics>()
+		val diagnostics = mutableListOf<TokenDiagnostic>()
 
 		// Examples of offset base shifts:
 		// - `@"while"` -> `base = 1` starts directly at the opening quote character.

@@ -42,9 +42,9 @@ fun TokenKind.classifyToVisualGroup(): VisualGroup = when (this) {
 	Assign, FatArrow, SkinnyArrow, QuestionMark,
 	ExclamationMark, Tilde, PtrDereference, OptionalUnwrap,
 	Plus, Minus, Asterisk, Slash, Percent,
-	Concat, Repeat, Equals, NotEquals, LessThan,
+	Concat, Repeat, ErrorSetMerge, Equals, NotEquals, LessThan,
 	LessEqual, GreaterThan, GreaterEqual, BitwiseAnd,
-	BitwiseOr, BitwiseXor, LogicalOr, Shl, Shr,
+	BitwiseOr, BitwiseXor, Shl, Shr,
 	PlusWrap, MinusWrap, AsteriskWrap, PlusSaturate,
 	MinusSaturate, AsteriskSaturate, ShlSaturate, PlusAssign,
 	MinusAssign, AsteriskAssign, SlashAssign, PercentAssign,
@@ -54,7 +54,7 @@ fun TokenKind.classifyToVisualGroup(): VisualGroup = when (this) {
 	ShlSaturateAssign -> VisualGroup.Operator
 
 	AddrspaceKeyword, AlignKeyword, AllowzeroKeyword, AndKeyword,
-	AnyframeKeyword, AnytypeKeyword, AsmKeyword, BreakKeyword,
+	AnyframeKeyword, AnytypeKeyword, AsmKeyword, BitpackKeyword, BreakKeyword,
 	CallconvKeyword, CatchKeyword, ComptimeKeyword, ConstKeyword,
 	ContinueKeyword, DeferKeyword, ElseKeyword, EnumKeyword,
 	ErrdeferKeyword, ErrorKeyword, ExportKeyword, ExternKeyword,

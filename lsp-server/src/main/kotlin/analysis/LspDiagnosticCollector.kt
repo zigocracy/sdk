@@ -1,10 +1,9 @@
 package com.zigocracy.sdk.lsp.analysis
 
-import com.zigocracy.sdk.zig.shared.DiagnosticPresentation
-import com.zigocracy.sdk.zig.shared.EnglishLspDiagnosticLocalizer
-import com.zigocracy.sdk.zig.syntax.TokenEvent
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticPresentation
+import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
 import org.eclipse.lsp4j.*
-import com.zigocracy.sdk.zig.shared.DiagnosticSeverity as ZigSeverity
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity as ZigSeverity
 import org.eclipse.lsp4j.DiagnosticSeverity as LspSeverity
 
 internal class LspDiagnosticCollector(
@@ -15,32 +14,25 @@ internal class LspDiagnosticCollector(
 		val lspDiagnostics = mutableListOf<Diagnostic>()
 		val stream = snapshot.stream
 		val lineMap = snapshot.source.lineMap
-		var currentAbsoluteOffset = 0
 
-		for (index in stream.events.indices) {
-			val event = stream.events[index]
-			if (event is TokenEvent) {
-				stream.diagnostics[index]?.forEach { diag ->
-					val absOffset = currentAbsoluteOffset + diag.startOffset
-					val coords = lineMap.getCoordinates(absOffset)
+		for (diag in stream.diagnostics) {
+			val startCoords = lineMap.getCoordinates(diag.startOffset)
+			val endCoords = lineMap.getCoordinates(diag.endOffset)
 
-					val startPos = Position(coords.line - 1, coords.column - 1)
-					val endPos = Position(coords.line - 1, coords.column - 1 + diag.width)
-					val tokenRange = Range(startPos, endPos)
+			val startPos = Position(startCoords.line - 1, startCoords.column - 1)
+			val endPos = Position(endCoords.line - 1, endCoords.column - 1)
+			val tokenRange = Range(startPos, endPos)
 
-					val lspSeverity = mapSeverity(diag.code.severity)
-					val presentation = EnglishLspDiagnosticLocalizer.localize(diag.code)
+			val lspSeverity = mapSeverity(diag.code.severity)
+			val presentation = EnglishDiagnosticLocalizer.localize(diag.code)
 
-					val diagnostic = if (supportsRelatedInformation) {
-						encodeWithRelatedInformation(tokenRange, lspSeverity, presentation, uri)
-					} else {
-						encodeWithMergedMessage(tokenRange, lspSeverity, presentation)
-					}
-
-					lspDiagnostics.add(diagnostic)
-				}
-				currentAbsoluteOffset += event.width
+			val diagnostic = if (supportsRelatedInformation) {
+				encodeWithRelatedInformation(tokenRange, lspSeverity, presentation, uri)
+			} else {
+				encodeWithMergedMessage(tokenRange, lspSeverity, presentation)
 			}
+
+			lspDiagnostics.add(diagnostic)
 		}
 		return lspDiagnostics
 	}
@@ -56,10 +48,16 @@ internal class LspDiagnosticCollector(
 			source = "zigocracy"
 		}
 
-		presentation.note?.let { noteText ->
-			diagnostic.relatedInformation = listOf(
-				DiagnosticRelatedInformation(Location(uri, tokenRange), noteText)
-			)
+		val related = buildList {
+			presentation.note?.let { noteText ->
+				add(DiagnosticRelatedInformation(Location(uri, tokenRange), "Note: $noteText"))
+			}
+			presentation.help?.let { helpText ->
+				add(DiagnosticRelatedInformation(Location(uri, tokenRange), "Help: $helpText"))
+			}
+		}
+		if (related.isNotEmpty()) {
+			diagnostic.relatedInformation = related
 		}
 
 		return diagnostic
@@ -73,10 +71,14 @@ internal class LspDiagnosticCollector(
 		val formattedMessage = buildString {
 			append(presentation.message)
 			presentation.note?.let { noteText ->
-				append(".")
 				appendLine()
 				append("Note: ")
 				append(noteText)
+			}
+			presentation.help?.let { helpText ->
+				appendLine()
+				append("Help: ")
+				append(helpText)
 			}
 		}
 
