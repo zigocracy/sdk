@@ -66,9 +66,11 @@ private fun ParserState.parsePayloadCapture(allowPointer: Boolean) {
 /**
  * Parses a label declaration (`name:`) at the start of a block, loop, or switch.
  */
-internal fun ParserState.parseLabelDeclaration() = node(NodeKind.LabelDeclaration) {
-	bump() // Identifier
-	bump() // ':'
+internal fun ParserState.parseLabelDeclaration() {
+	node(NodeKind.LabelDeclaration) {
+		bump() // Identifier
+		bump() // ':'
+	}
 }
 
 /**

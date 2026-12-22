@@ -283,6 +283,7 @@ private fun ParserState.parseBranchWithOptionalElse(
 	}
 }
 
+@IgnorableReturnValue
 private inline fun ParserState.eatElseClause(
 	allowPayload: Boolean,
 	parseBody: () -> Unit,

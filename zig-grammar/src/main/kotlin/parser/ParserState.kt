@@ -152,6 +152,7 @@ internal class ParserState(private val stream: TextStream) {
 	 *
 	 * Prefer this over manual [start] and [finish] calls when the [NodeKind] is known upfront.
 	 */
+	@IgnorableReturnValue
 	inline fun <T> node(kind: NodeKind, block: () -> T): T {
 		val mark = start()
 		return try {
@@ -259,6 +260,7 @@ internal class ParserState(private val stream: TextStream) {
 	 *
 	 * @return The consumed token kind, or `null` at EOF.
 	 */
+	@IgnorableReturnValue
 	fun bump(): TokenKind? {
 		val next = consumeNextToken() ?: return null
 		lastTokenEndOffset = builder.currentOffset
@@ -272,6 +274,7 @@ internal class ParserState(private val stream: TextStream) {
 	 *
 	 * @return `true` if the token matched and was consumed; `false` otherwise.
 	 */
+	@IgnorableReturnValue
 	fun eat(kind: TokenKind): Boolean {
 		if (current() != kind) return false
 		bump()
@@ -348,6 +351,7 @@ internal class ParserState(private val stream: TextStream) {
 		}
 	}
 
+	@IgnorableReturnValue
 	private fun consumeRequired(kind: TokenKind): Boolean {
 		if (current() == kind) {
 			bump()
