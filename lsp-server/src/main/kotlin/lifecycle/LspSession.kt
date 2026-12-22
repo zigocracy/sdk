@@ -1,5 +1,6 @@
 package com.zigocracy.sdk.lsp.lifecycle
 
+import java.io.IOException
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CompletableFuture
@@ -16,8 +17,7 @@ class LspSession(
 		if (!listeningFuture.isCancelled) {
 			listeningFuture.cancel(true)
 		}
-		runCatching { clientSocket?.close() }
-		runCatching { serverSocket?.close() }
+		closeSockets()
 		exitFuture.complete(isNormalShutdown)
 	}
 
@@ -35,8 +35,18 @@ class LspSession(
 		} catch (e: Exception) {
 			throw RuntimeException("LSP server session encountered an unhandled internal crash.", e)
 		} finally {
-			runCatching { clientSocket?.close() }
-			runCatching { serverSocket?.close() }
+			closeSockets()
+		}
+	}
+
+	private fun closeSockets() {
+		try {
+			clientSocket?.close()
+		} catch (_: IOException) {
+		}
+		try {
+			serverSocket?.close()
+		} catch (_: IOException) {
 		}
 	}
 }
