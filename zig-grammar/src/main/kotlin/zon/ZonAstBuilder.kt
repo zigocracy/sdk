@@ -1,12 +1,10 @@
 package com.zigocracy.sdk.zig.zon
 
-import com.zigocracy.sdk.zig.cst.CstNode
-import com.zigocracy.sdk.zig.cst.CstToken
-import com.zigocracy.sdk.zig.cst.toCst
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.literals.LiteralDecoder
 import com.zigocracy.sdk.zig.syntax.NodeKind
+import com.zigocracy.sdk.zig.syntax.SyntaxRef
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.CodeUnits
@@ -25,180 +23,187 @@ private class ZonAstBuilder(
 	private val stream: SyntaxStream,
 	private val source: CharSequence,
 ) {
-	private val diagnostics = stream.diagnostics.toMutableList()
+	private val index = stream.index()
+	private var zonDiagnostics: MutableList<SyntaxDiagnostic>? = null
+
+	private val SyntaxRef.start: CodeUnits get() = index.startOffset(this)
+	private val SyntaxRef.end: CodeUnits get() = index.endOffset(this)
+	private val SyntaxRef.width: CodeUnits get() = index.width(this)
+	private fun SyntaxRef.text(): String = index.text(this, source)
 
 	fun build(): ZonDocument {
-		val fileNode = stream.toCst()
-		val rootExpr = fileNode.significantNodes().firstOrNull()
+		val rootRef = index.root
+		val rootExpr = index.significantChildrenOf(rootRef).skipToNode()
 		val root = if (rootExpr != null) {
 			convertExpression(rootExpr)
 		} else {
-			ZonError(fileNode.startOffset, fileNode.width)
+			ZonError(rootRef.start, rootRef.width)
 		}
 
+		val extra = zonDiagnostics
+		val diagnostics = if (extra == null) stream.diagnostics else stream.diagnostics + extra
 		return ZonDocument(root, diagnostics)
 	}
 
-	private fun convertExpression(node: CstNode): ZonValue = when (node.kind) {
-		NodeKind.PlaceholderExpression -> ZonError(node.startOffset, node.width)
-		NodeKind.IdentifierExpression -> convertIdentifier(node)
-		NodeKind.LiteralExpression -> convertLiteral(node)
-		NodeKind.UnaryExpression -> convertUnary(node)
-		NodeKind.DotIdentifierExpression -> convertEnumLiteral(node)
-		NodeKind.InitializerExpression -> convertInitializer(node)
-		else -> unsupported(node)
+	private fun convertExpression(ref: SyntaxRef): ZonValue = when (index.nodeKind(ref)) {
+		NodeKind.PlaceholderExpression -> ZonError(ref.start, ref.width)
+		NodeKind.IdentifierExpression -> convertIdentifier(ref)
+		NodeKind.LiteralExpression -> convertLiteral(ref)
+		NodeKind.UnaryExpression -> convertUnary(ref)
+		NodeKind.DotIdentifierExpression -> convertEnumLiteral(ref)
+		NodeKind.InitializerExpression -> convertInitializer(ref)
+		else -> unsupported(ref)
 	}
 
-	private fun convertIdentifier(node: CstNode): ZonValue = when (node.text(source)) {
-		"true" -> ZonBoolean(true, node.startOffset, node.width)
-		"false" -> ZonBoolean(false, node.startOffset, node.width)
-		"null" -> ZonNull(node.startOffset, node.width)
-		"inf" -> ZonFloat.Infinity(isNegative = false, node.startOffset, node.width)
-		"nan" -> ZonFloat.NaN(node.startOffset, node.width)
-		else -> unsupported(node)
+	private fun convertIdentifier(ref: SyntaxRef): ZonValue = when (ref.text()) {
+		"true" -> ZonBoolean(true, ref.start, ref.width)
+		"false" -> ZonBoolean(false, ref.start, ref.width)
+		"null" -> ZonNull(ref.start, ref.width)
+		"inf" -> ZonFloat.Infinity(isNegative = false, ref.start, ref.width)
+		"nan" -> ZonFloat.NaN(ref.start, ref.width)
+		else -> unsupported(ref)
 	}
 
-	private fun convertLiteral(node: CstNode): ZonValue {
-		val tokens = node.significantTokens()
-		val first = tokens.firstOrNull() ?: return ZonError(node.startOffset, node.width)
+	private fun convertLiteral(ref: SyntaxRef): ZonValue {
+		val cursor = index.significantChildrenOf(ref)
+		val first = cursor.next() ?: return ZonError(ref.start, ref.width)
 
-		return when (first.kind) {
-			TokenKind.StringLiteral -> convertStringToken(first, node)
+		return when (index.tokenKind(first)) {
+			TokenKind.StringLiteral -> convertStringToken(first, ref)
 
 			TokenKind.MultilineStringPart -> {
-				val parts = tokens
-					.filter { it.kind == TokenKind.MultilineStringPart }
-					.map { it.text(source) }
-				ZonString(LiteralDecoder.decodeMultilineString(parts), node.startOffset, node.width)
+				val parts = mutableListOf(first.text())
+				while (cursor.hasNext) {
+					val part = cursor.takeToken(TokenKind.MultilineStringPart) ?: break
+					parts.add(part.text())
+				}
+				ZonString(LiteralDecoder.decodeMultilineString(parts), ref.start, ref.width)
 			}
 
 			TokenKind.CharLiteral -> {
-				val cp = LiteralDecoder.decodeChar(first.text(source))
-					?: return ZonError(node.startOffset, node.width)
-				ZonChar(cp, node.startOffset, node.width)
+				val cp = LiteralDecoder.decodeChar(first.text()) ?: return ZonError(ref.start, ref.width)
+				ZonChar(cp, ref.start, ref.width)
 			}
 
 			TokenKind.IntegerLiteral -> {
-				val value = LiteralDecoder.decodeInteger(first.text(source))
-					?: return ZonError(node.startOffset, node.width)
-				ZonInteger(value, node.startOffset, node.width)
+				val value = LiteralDecoder.decodeInteger(first.text()) ?: return ZonError(ref.start, ref.width)
+				ZonInteger(value, ref.start, ref.width)
 			}
 
 			TokenKind.FloatLiteral -> {
-				val value = LiteralDecoder.decodeFloat(first.text(source))
-					?: return ZonError(node.startOffset, node.width)
-				ZonFloat.Finite(value, node.startOffset, node.width)
+				val value = LiteralDecoder.decodeFloat(first.text()) ?: return ZonError(ref.start, ref.width)
+				ZonFloat.Finite(value, ref.start, ref.width)
 			}
 
-			else -> unsupported(node)
+			else -> unsupported(ref)
 		}
 	}
 
-	private fun convertStringToken(token: CstToken, node: CstNode): ZonValue {
-		val raw = token.text(source)
+	private fun convertStringToken(token: SyntaxRef, node: SyntaxRef): ZonValue {
+		val raw = token.text()
 		val decoded = LiteralDecoder.decodeString(raw)
 		if (decoded != null) {
-			return ZonString(decoded, node.startOffset, node.width)
+			return ZonString(decoded, node.start, node.width)
 		}
 		// Only report InvalidUtf8String when the literal itself was lexically valid (raw bytes decoded).
 		if (LiteralDecoder.decodeStringBytes(raw) != null) {
-			report(DiagnosticCode.ZonError.InvalidUtf8String, node.startOffset, node.width)
+			report(DiagnosticCode.ZonError.InvalidUtf8String, node.start, node.width)
 		}
-		return ZonError(node.startOffset, node.width)
+		return ZonError(node.start, node.width)
 	}
 
-	private fun convertUnary(node: CstNode): ZonValue {
-		val operator = node.significantTokens().firstOrNull()
-		if (operator?.kind != TokenKind.Minus) return unsupported(node)
+	private fun convertUnary(ref: SyntaxRef): ZonValue {
+		val cursor = index.significantChildrenOf(ref)
+		if (!cursor.eat(TokenKind.Minus)) return unsupported(ref)
 
-		val operand = node.significantNodes().singleOrNull()
-			?: return ZonError(node.startOffset, node.width)
+		val operand = cursor.takeNode() ?: return ZonError(ref.start, ref.width)
+		if (cursor.skipToNode() != null) return ZonError(ref.start, ref.width)
 
-		return when (operand.kind) {
-			NodeKind.IdentifierExpression -> when (operand.text(source)) {
-				"inf" -> ZonFloat.Infinity(isNegative = true, node.startOffset, node.width)
+		return when (index.nodeKind(operand)) {
+			NodeKind.IdentifierExpression -> when (operand.text()) {
+				"inf" -> ZonFloat.Infinity(isNegative = true, ref.start, ref.width)
 				"nan" -> {
-					report(DiagnosticCode.ZonError.NegativeNaN, node.startOffset, node.width)
-					ZonError(node.startOffset, node.width)
+					report(DiagnosticCode.ZonError.NegativeNaN, ref.start, ref.width)
+					ZonError(ref.start, ref.width)
 				}
-				else -> unsupported(node)
+				else -> unsupported(ref)
 			}
 
-			NodeKind.LiteralExpression -> convertNegatedLiteral(operand, node)
-			else -> unsupported(node)
+			NodeKind.LiteralExpression -> convertNegatedLiteral(operand, ref)
+			else -> unsupported(ref)
 		}
 	}
 
-	private fun convertNegatedLiteral(operand: CstNode, unaryNode: CstNode): ZonValue {
-		val token = operand.significantTokens().firstOrNull()
-			?: return ZonError(unaryNode.startOffset, unaryNode.width)
+	private fun convertNegatedLiteral(operand: SyntaxRef, unaryRef: SyntaxRef): ZonValue {
+		val token = index.significantChildrenOf(operand).next()
+			?: return ZonError(unaryRef.start, unaryRef.width)
 
-		return when (token.kind) {
+		return when (index.tokenKind(token)) {
 			TokenKind.IntegerLiteral -> {
-				val value = LiteralDecoder.decodeInteger(token.text(source))
-					?: return ZonError(unaryNode.startOffset, unaryNode.width)
+				val value = LiteralDecoder.decodeInteger(token.text())
+					?: return ZonError(unaryRef.start, unaryRef.width)
 				if (value == BigInteger.ZERO) {
-					report(DiagnosticCode.ZonError.NegativeZero, unaryNode.startOffset, unaryNode.width)
-					return ZonError(unaryNode.startOffset, unaryNode.width)
+					report(DiagnosticCode.ZonError.NegativeZero, unaryRef.start, unaryRef.width)
+					return ZonError(unaryRef.start, unaryRef.width)
 				}
-				ZonInteger(value.negate(), unaryNode.startOffset, unaryNode.width)
+				ZonInteger(value.negate(), unaryRef.start, unaryRef.width)
 			}
 
 			TokenKind.FloatLiteral -> {
-				val value = LiteralDecoder.decodeFloat(token.text(source))
-					?: return ZonError(unaryNode.startOffset, unaryNode.width)
-				ZonFloat.Finite(value.negate(), unaryNode.startOffset, unaryNode.width)
+				val value = LiteralDecoder.decodeFloat(token.text())
+					?: return ZonError(unaryRef.start, unaryRef.width)
+				ZonFloat.Finite(value.negate(), unaryRef.start, unaryRef.width)
 			}
 
-			else -> unsupported(unaryNode)
+			else -> unsupported(unaryRef)
 		}
 	}
 
-	private fun convertEnumLiteral(node: CstNode): ZonValue {
-		val nameToken = node.significantTokens().firstOrNull { it.kind == TokenKind.Identifier }
-			?: return ZonError(node.startOffset, node.width)
-
-		val name = decodeIdentifierToken(nameToken) ?: return ZonError(node.startOffset, node.width)
-		return ZonEnumLiteral(name, node.startOffset, node.width)
+	private fun convertEnumLiteral(ref: SyntaxRef): ZonValue {
+		val cursor = index.significantChildrenOf(ref)
+		cursor.eat(TokenKind.Dot)
+		val nameToken = cursor.takeToken(TokenKind.Identifier) ?: return ZonError(ref.start, ref.width)
+		val name = decodeIdentifierToken(nameToken) ?: return ZonError(ref.start, ref.width)
+		return ZonEnumLiteral(name, ref.start, ref.width)
 	}
 
-	private fun convertInitializer(node: CstNode): ZonValue {
-		val entries = node.significantNodes()
-		if (entries.isEmpty()) {
-			return ZonEmpty(node.startOffset, node.width)
-		}
+	private fun convertInitializer(ref: SyntaxRef): ZonValue {
+		val entries = significantNodesOf(ref)
+		if (entries.isEmpty()) return ZonEmpty(ref.start, ref.width)
 
-		val hasFields = entries.any { it.kind == NodeKind.FieldInitializer }
-		val hasPositional = entries.any { it.kind != NodeKind.FieldInitializer }
-
+		val hasFields = entries.any { index.nodeKind(it) == NodeKind.FieldInitializer }
+		val hasPositional = entries.any { index.nodeKind(it) != NodeKind.FieldInitializer }
 		if (hasFields && hasPositional) {
-			report(DiagnosticCode.ZonError.MixedContainerEntries, node.startOffset, node.width)
-			return ZonError(node.startOffset, node.width)
+			report(DiagnosticCode.ZonError.MixedContainerEntries, ref.start, ref.width)
+			return ZonError(ref.start, ref.width)
 		}
 
 		return if (hasFields) {
-			convertStruct(entries, node)
+			convertStruct(entries, ref)
 		} else {
-			ZonTuple(entries.map(::convertExpression), node.startOffset, node.width)
+			ZonTuple(entries.map(::convertExpression), ref.start, ref.width)
 		}
 	}
 
-	private fun convertStruct(entries: List<CstNode>, container: CstNode): ZonStruct {
+	private fun convertStruct(entries: List<SyntaxRef>, container: SyntaxRef): ZonStruct {
 		val seenNames = HashSet<String>(entries.size)
 		val fields = ArrayList<ZonField>(entries.size)
 
 		for (entry in entries) {
-			val nameToken = entry.significantTokens().firstOrNull { it.kind == TokenKind.Identifier }
+			val cursor = index.significantChildrenOf(entry)
+			cursor.eat(TokenKind.Dot)
+			val nameToken = cursor.takeToken(TokenKind.Identifier)
 			val name = nameToken?.let(::decodeIdentifierToken)
-			if (name != null && !seenNames.add(name)) {
-				report(DiagnosticCode.ZonError.DuplicateField(name), nameToken.startOffset, nameToken.width)
+			if (nameToken != null && name != null && !seenNames.add(name)) {
+				report(DiagnosticCode.ZonError.DuplicateField(name), nameToken.start, nameToken.width)
 			}
 
-			val valueNode = entry.significantNodes().firstOrNull()
+			cursor.eat(TokenKind.Assign)
+			val valueNode = cursor.takeNode()
 			val value = if (valueNode != null) {
 				convertExpression(valueNode)
 			} else {
-				ZonError(entry.endOffset, 0)
+				ZonError(entry.end, 0)
 			}
 
 			if (nameToken != null && name != null) {
@@ -206,43 +211,48 @@ private class ZonAstBuilder(
 					ZonField(
 						name = name,
 						value = value,
-						nameStartOffset = nameToken.startOffset,
+						nameStartOffset = nameToken.start,
 						nameWidth = nameToken.width,
-						startOffset = entry.startOffset,
+						startOffset = entry.start,
 						width = entry.width,
 					)
 				)
 			}
 		}
 
-		return ZonStruct(fields, container.startOffset, container.width)
+		return ZonStruct(fields, container.start, container.width)
 	}
 
-	private fun decodeIdentifierToken(token: CstToken): String? {
-		if (token.isSynthetic) return null
-		val raw = token.text(source)
+	private fun decodeIdentifierToken(token: SyntaxRef): String? {
+		if (index.isSynthetic(token)) return null
+		val raw = token.text()
 		if (!raw.startsWith("@\"")) return raw
 
 		val decoded = LiteralDecoder.decodeQuotedIdentifier(raw) ?: return null
 		if ('\u0000' in decoded) {
-			report(DiagnosticCode.ZonError.NullByteInIdentifier, token.startOffset, token.width)
+			report(DiagnosticCode.ZonError.NullByteInIdentifier, token.start, token.width)
 			return null
 		}
 		return decoded
 	}
 
-	private fun unsupported(node: CstNode): ZonError {
-		report(DiagnosticCode.ZonError.UnsupportedExpression, node.startOffset, node.width)
-		return ZonError(node.startOffset, node.width)
+	private fun significantNodesOf(node: SyntaxRef): List<SyntaxRef> {
+		val nodes = mutableListOf<SyntaxRef>()
+		val cursor = index.significantChildrenOf(node)
+		while (cursor.hasNext) {
+			val child = cursor.skipToNode() ?: break
+			nodes.add(child)
+		}
+		return nodes
+	}
+
+	private fun unsupported(ref: SyntaxRef): ZonError {
+		report(DiagnosticCode.ZonError.UnsupportedExpression, ref.start, ref.width)
+		return ZonError(ref.start, ref.width)
 	}
 
 	private fun report(code: DiagnosticCode.ZonError, startOffset: CodeUnits, width: CodeUnits) {
-		diagnostics.add(SyntaxDiagnostic(code, startOffset, width))
+		val list = zonDiagnostics ?: mutableListOf<SyntaxDiagnostic>().also { zonDiagnostics = it }
+		list.add(SyntaxDiagnostic(code, startOffset, width))
 	}
-
-	private fun CstNode.significantTokens(): List<CstToken> =
-		children.filterIsInstance<CstToken>().filter { !it.kind.isLayoutTrivia }
-
-	private fun CstNode.significantNodes(): List<CstNode> =
-		children.filterIsInstance<CstNode>().filter { it.kind != NodeKind.UnexpectedTokens }
 }
