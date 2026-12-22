@@ -28,7 +28,7 @@ internal object MultilineStringScanner : Scanner {
 		return ScanResult.Matched(
 			TokenKind.MultilineStringPart,
 			width,
-			diagnostics = emptyList()
+			diagnostics = []
 		)
 	}
 }

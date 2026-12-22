@@ -25,9 +25,9 @@ public class LexerRegistryEmitter(
 
 	override val name: String = "LexerRegistry"
 
-	private companion object {
-		const val PACKAGE_NAME = "language.syntax"
-		const val OBJECT_NAME = "GeneratedLexerRegistry"
+	companion {
+		private const val PACKAGE_NAME = "language.syntax"
+		private const val OBJECT_NAME = "GeneratedLexerRegistry"
 	}
 
 	override fun emit(grammar: ResolvedGrammar) {

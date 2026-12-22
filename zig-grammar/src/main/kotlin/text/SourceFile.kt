@@ -26,7 +26,7 @@ class SourceFile private constructor(
 		return text.substring(start, start + width)
 	}
 
-	companion object {
+	companion {
 		fun load(path: Path): LoadResult {
 			if (path.extension != "zig") {
 				return LoadResult.InvalidExtension(path, path.extension)

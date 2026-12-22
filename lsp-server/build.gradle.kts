@@ -12,6 +12,10 @@ dependencies {
 
 kotlin {
 	jvmToolchain(25)
+
+	compilerOptions {
+		freeCompilerArgs.add("-Xcompanion-blocks-and-extensions")
+	}
 }
 
 tasks.test {

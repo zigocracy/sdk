@@ -116,7 +116,7 @@ public class ZonLexer(private val input: String) {
 	private fun wholeWord(w: String): Regex =
 		Regex("""\b${Regex.escape(w)}\b""")
 
-	private companion object {
+	companion {
 		private val WS = Regex("""\s+""")
 		private val COMMENT = Regex("""//[^\n]*""")
 

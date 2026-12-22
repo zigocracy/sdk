@@ -5,15 +5,15 @@ import com.zigocracy.sdk.zig.parser.TokenSet
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
-private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
-private val RIGHT_BRACKET = TokenSet.of(TokenKind.RightBracket)
-private val LEFT_BRACKET = TokenSet.of(TokenKind.LeftBracket)
-private val LEFT_PAREN = TokenSet.of(TokenKind.LeftParen)
-private val COMMA = TokenSet.of(TokenKind.Comma)
-private val COLON_OR_RIGHT_PAREN = TokenSet.of(TokenKind.Colon, TokenKind.RightParen)
+private val RIGHT_PAREN: TokenSet = [TokenKind.RightParen]
+private val RIGHT_BRACKET: TokenSet = [TokenKind.RightBracket]
+private val LEFT_BRACKET: TokenSet = [TokenKind.LeftBracket]
+private val LEFT_PAREN: TokenSet = [TokenKind.LeftParen]
+private val COMMA: TokenSet = [TokenKind.Comma]
+private val COLON_OR_RIGHT_PAREN: TokenSet = [TokenKind.Colon, TokenKind.RightParen]
 private val ASM_CLOBBER_BARRIER = RIGHT_PAREN + COMMA
 private val ASM_OPERAND_BARRIER = COLON_OR_RIGHT_PAREN + COMMA
-private val ASM_SYMBOL_BARRIER = TokenSet.of(TokenKind.StringLiteral, TokenKind.LeftParen) + ASM_OPERAND_BARRIER
+private val ASM_SYMBOL_BARRIER = ASM_OPERAND_BARRIER + [TokenKind.StringLiteral, TokenKind.LeftParen]
 
 /**
  * Parses an inline assembly expression (`asm [volatile] (template [: outputs [: inputs [: clobbers]]])`).

@@ -50,7 +50,14 @@ class LineMap private constructor(
 		return start..<end
 	}
 
-	companion object {
+	private enum class NewlineKind(val step: Int) {
+		None(step = 1),
+		Unix(step = 1),
+		Mac(step = 1),
+		Windows(step = 2)
+	}
+
+	companion {
 		/**
 		 * Time Complexity: Θ(N), where N is the length of the source document string.
 		 *
@@ -60,13 +67,6 @@ class LineMap private constructor(
 			val starts = scanLineStarts(text)
 
 			return LineMap(starts, text.length)
-		}
-
-		private enum class NewlineKind(val step: Int) {
-			None(step = 1),
-			Unix(step = 1),
-			Mac(step = 1),
-			Windows(step = 2)
 		}
 
 		private fun scanLineStarts(text: CharSequence): IntArray = buildList {

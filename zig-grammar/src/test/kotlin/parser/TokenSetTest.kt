@@ -86,5 +86,13 @@ class TokenSetTest {
 			assertEquals(fromOf.hashCode(), fromPlus.hashCode())
 			assertNotEquals(fromOf, different)
 		}
+		@Test
+		fun `collection literals produce the same sets as TokenSet of`() {
+			val empty: TokenSet = []
+			val literal: TokenSet = [TokenKind.ConstKeyword, TokenKind.VarKeyword]
+
+			assertEquals(TokenSet.EMPTY, empty)
+			assertEquals(TokenSet.of(TokenKind.ConstKeyword, TokenKind.VarKeyword), literal)
+		}
 	}
 }

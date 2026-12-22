@@ -7,9 +7,10 @@ import java.util.EnumSet
  * Immutable set of [TokenKind] values used by grammar rules for lookahead checks and error
  * recovery.
  *
- * Build sets with [TokenSet.of] and combine or narrow them with `+` and `-`:
+ * Build sets with collection literals (`[TokenKind.PubKeyword, ...]`) or [TokenSet.of], and
+ * combine or narrow them with `+` and `-`:
  * ```kotlin
- * val modifiers = TokenSet.of(TokenKind.PubKeyword, TokenKind.ExternKeyword)
+ * val modifiers: TokenSet = [TokenKind.PubKeyword, TokenKind.ExternKeyword]
  * val withoutPub = modifiers - TokenKind.PubKeyword
  * ```
  */
@@ -54,13 +55,13 @@ internal class TokenSet private constructor(
 
 	override fun toString(): String = "TokenSet$bits"
 
-	companion object {
+	companion {
 		val EMPTY: TokenSet = TokenSet(EnumSet.noneOf(TokenKind::class.java))
 
 		/**
 		 * Creates a [TokenSet] containing the given [kinds].
 		 */
-		fun of(vararg kinds: TokenKind): TokenSet {
+		operator fun of(vararg kinds: TokenKind): TokenSet {
 			if (kinds.isEmpty()) return EMPTY
 			val bits = EnumSet.noneOf(TokenKind::class.java)
 			for (kind in kinds) {

@@ -1,6 +1,7 @@
 package com.zigocracy.sdk.zig.lexer
 
 import com.zigocracy.sdk.zig.scanner.ScanResult
+import com.zigocracy.sdk.zig.scanner.Scanner
 import com.zigocracy.sdk.zig.scanner.impl.*
 import com.zigocracy.sdk.zig.syntax.TokenEvent
 import com.zigocracy.sdk.zig.syntax.TokenKind
@@ -29,13 +30,13 @@ object Tokenizer {
 			}
 		}
 
-		return TokenResult(UNRECOGNIZED_EVENT, emptyList())
+		return TokenResult(UNRECOGNIZED_EVENT, [])
 	}
 
 	private val UNRECOGNIZED_EVENT = TokenEvent(TokenKind.UnrecognizedToken, width = 1)
 
 	// Must be sorted in order of grammatical domain priority
-	private val scanners = listOf(
+	private val scanners: List<Scanner> = [
 		WhitespaceScanner,
 		CommentScanner,
 		StringScanner,
@@ -45,5 +46,5 @@ object Tokenizer {
 		BuiltinIdentifierScanner,
 		IdentifierScanner,
 		NumberScanner,
-	)
+	]
 }

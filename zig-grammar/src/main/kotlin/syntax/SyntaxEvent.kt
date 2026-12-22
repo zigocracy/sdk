@@ -16,7 +16,7 @@ data class TokenEvent(
 	 */
 	val isSynthetic: Boolean get() = width == 0
 
-	public companion object {
+	companion {
 		/**
 		 * Creates a synthetic, zero-width token of the specified category.
 		 */

@@ -7,13 +7,13 @@ import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
-private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
-private val RIGHT_BRACKET = TokenSet.of(TokenKind.RightBracket)
-private val RIGHT_BRACE = TokenSet.of(TokenKind.RightBrace)
-private val COMMA = TokenSet.of(TokenKind.Comma)
-private val SLICE_START_BARRIER = TokenSet.of(TokenKind.Range, TokenKind.RightBracket)
-private val SLICE_END_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightBracket)
-private val ARRAY_LEN_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightBracket)
+private val RIGHT_PAREN: TokenSet = [TokenKind.RightParen]
+private val RIGHT_BRACKET: TokenSet = [TokenKind.RightBracket]
+private val RIGHT_BRACE: TokenSet = [TokenKind.RightBrace]
+private val COMMA: TokenSet = [TokenKind.Comma]
+private val SLICE_START_BARRIER: TokenSet = [TokenKind.Range, TokenKind.RightBracket]
+private val SLICE_END_BARRIER: TokenSet = [TokenKind.Colon, TokenKind.RightBracket]
+private val ARRAY_LEN_BARRIER: TokenSet = [TokenKind.Colon, TokenKind.RightBracket]
 
 /**
  * Parses an expression, recording a [NodeKind.PlaceholderExpression] if no expression can start

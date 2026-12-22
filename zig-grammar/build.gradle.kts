@@ -9,6 +9,13 @@ dependencies {
 
 kotlin {
 	jvmToolchain(25)
+
+	compilerOptions {
+		freeCompilerArgs.addAll(
+			"-Xcollection-literals",
+			"-Xcompanion-blocks-and-extensions",
+		)
+	}
 }
 
 tasks.test {

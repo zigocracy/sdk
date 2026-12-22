@@ -152,6 +152,7 @@ internal class ParserState(private val stream: TextStream) {
 	 *
 	 * Prefer this over manual [start] and [finish] calls when the [NodeKind] is known upfront.
 	 */
+	@IgnorableReturnValue
 	inline fun <T> node(kind: NodeKind, block: () -> T): T {
 		val mark = start()
 		return try {
@@ -259,6 +260,7 @@ internal class ParserState(private val stream: TextStream) {
 	 *
 	 * @return The consumed token kind, or `null` at EOF.
 	 */
+	@IgnorableReturnValue
 	fun bump(): TokenKind? {
 		val next = consumeNextToken() ?: return null
 		lastTokenEndOffset = builder.currentOffset
@@ -272,6 +274,7 @@ internal class ParserState(private val stream: TextStream) {
 	 *
 	 * @return `true` if the token matched and was consumed; `false` otherwise.
 	 */
+	@IgnorableReturnValue
 	fun eat(kind: TokenKind): Boolean {
 		if (current() != kind) return false
 		bump()
@@ -348,6 +351,7 @@ internal class ParserState(private val stream: TextStream) {
 		}
 	}
 
+	@IgnorableReturnValue
 	private fun consumeRequired(kind: TokenKind): Boolean {
 		if (current() == kind) {
 			bump()
@@ -448,7 +452,7 @@ internal class ParserState(private val stream: TextStream) {
 	 *
 	 * ```kotlin
 	 * state.repeatUntil(
-	 *     stop = TokenSet.of(TokenKind.RightBrace),
+	 *     stop = [TokenKind.RightBrace],
 	 *     syncOn = BLOCK_STATEMENT_START,
 	 * ) {
 	 *     parseStatement(state)
@@ -568,16 +572,16 @@ private class DelimiterBalance {
 		}
 	}
 
-	private companion object {
+	companion {
 		// Tokens that cannot legally appear inside `(...)` or `[...]` when outside `{}` braces.
 		// `const`, `fn`, and `extern` are intentionally excluded because types such as `*const u8`,
 		// `fn () void`, and `extern struct` are valid inside parentheses.
-		val STRONG_BOUNDARIES = TokenSet.of(
+		private val STRONG_BOUNDARIES: TokenSet = [
 			TokenKind.RightBrace,
 			TokenKind.Semicolon,
 			TokenKind.PubKeyword,
 			TokenKind.ExportKeyword,
 			TokenKind.TestKeyword,
-		)
+		]
 	}
 }

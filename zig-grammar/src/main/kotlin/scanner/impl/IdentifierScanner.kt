@@ -150,7 +150,7 @@ internal object IdentifierScanner : Scanner {
 		return ScanResult.Matched(
 			tokenKind,
 			width,
-			diagnostics = emptyList()
+			diagnostics = []
 		)
 	}
 }

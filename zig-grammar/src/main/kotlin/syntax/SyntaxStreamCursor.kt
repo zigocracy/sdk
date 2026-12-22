@@ -90,6 +90,7 @@ class SyntaxStreamCursor internal constructor(
 	 *         `false` if the current element is a token, an empty node, or cannot be entered
 	 *         (the cursor position remains unchanged).
 	 */
+	@IgnorableReturnValue
 	fun down(): Boolean {
 		val curr = index
 		val currEvent = stream.events[curr]
@@ -118,6 +119,7 @@ class SyntaxStreamCursor internal constructor(
 	 * @return `true` if the cursor moved to the parent node;
 	 *         `false` if the cursor is already at the root (the cursor position remains unchanged).
 	 */
+	@IgnorableReturnValue
 	fun up(): Boolean {
 		if (depth == 0) return false
 		depth--
@@ -131,6 +133,7 @@ class SyntaxStreamCursor internal constructor(
 	 *         `false` if this is already the last sibling or the cursor is at the root
 	 *         (the cursor position remains unchanged).
 	 */
+	@IgnorableReturnValue
 	fun forward(): Boolean {
 		if (depth == 0) return false
 		val parentIndex = path[depth - 1]
@@ -158,6 +161,7 @@ class SyntaxStreamCursor internal constructor(
 	 *         `false` if this is already the first sibling or the cursor is at the root
 	 *         (the cursor position remains unchanged).
 	 */
+	@IgnorableReturnValue
 	fun backward(): Boolean {
 		if (depth == 0) return false
 		val parentIndex = path[depth - 1]

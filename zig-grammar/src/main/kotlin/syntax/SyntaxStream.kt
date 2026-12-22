@@ -32,7 +32,7 @@ import com.zigocracy.sdk.zig.text.CodeUnits
  */
 class SyntaxStream(
 	val events: List<SyntaxEvent>,
-	val diagnostics: List<SyntaxDiagnostic> = emptyList(),
+	val diagnostics: List<SyntaxDiagnostic> = [],
 ) {
 	init {
 		require(events.isNotEmpty()) {

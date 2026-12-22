@@ -7,33 +7,33 @@ import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
-private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
-private val RIGHT_BRACE = TokenSet.of(TokenKind.RightBrace)
-private val FOR_ITEM_BARRIER = TokenSet.of(TokenKind.Comma, TokenKind.RightParen)
-private val RANGE_BARRIER = TokenSet.of(TokenKind.Range)
-private val ELLIPSIS_BARRIER = TokenSet.of(TokenKind.Ellipsis)
-private val SWITCH_PRONG_START = EXPRESSION_START + TokenSet.of(TokenKind.ElseKeyword)
-private val SWITCH_PRONG_BARRIER = TokenSet.of(TokenKind.Comma, TokenKind.RightBrace)
-private val SWITCH_CASE_BARRIER = SWITCH_PRONG_BARRIER + TokenSet.of(TokenKind.FatArrow)
-private val LABELED_LOOP_TARGETS = TokenSet.of(
+private val RIGHT_PAREN: TokenSet = [TokenKind.RightParen]
+private val RIGHT_BRACE: TokenSet = [TokenKind.RightBrace]
+private val FOR_ITEM_BARRIER: TokenSet = [TokenKind.Comma, TokenKind.RightParen]
+private val RANGE_BARRIER: TokenSet = [TokenKind.Range]
+private val ELLIPSIS_BARRIER: TokenSet = [TokenKind.Ellipsis]
+private val SWITCH_PRONG_START = EXPRESSION_START + TokenKind.ElseKeyword
+private val SWITCH_PRONG_BARRIER: TokenSet = [TokenKind.Comma, TokenKind.RightBrace]
+private val SWITCH_CASE_BARRIER = SWITCH_PRONG_BARRIER + TokenKind.FatArrow
+private val LABELED_LOOP_TARGETS: TokenSet = [
 	TokenKind.InlineKeyword,
 	TokenKind.WhileKeyword,
 	TokenKind.ForKeyword,
-)
-private val LABELED_TARGETS = LABELED_LOOP_TARGETS + TokenSet.of(
+]
+private val LABELED_TARGETS = LABELED_LOOP_TARGETS + [
 	TokenKind.LeftBrace,
 	TokenKind.SwitchKeyword,
-)
-private val CONDITION_BARRIER = TokenSet.of(
+]
+private val CONDITION_BARRIER: TokenSet = [
 	TokenKind.RightParen,
 	TokenKind.LeftBrace,
 	TokenKind.BitwiseOr,
-)
-private val STATEMENT_BRANCH_BARRIER = TokenSet.of(
+]
+private val STATEMENT_BRANCH_BARRIER: TokenSet = [
 	TokenKind.Semicolon,
 	TokenKind.ElseKeyword,
-)
-private val ELSE_BARRIER = TokenSet.of(TokenKind.ElseKeyword)
+]
+private val ELSE_BARRIER: TokenSet = [TokenKind.ElseKeyword]
 
 /**
  * Selects how the body and `else` branch of a control-flow construct (`if`, `while`, `for`) are
@@ -283,6 +283,7 @@ private fun ParserState.parseBranchWithOptionalElse(
 	}
 }
 
+@IgnorableReturnValue
 private inline fun ParserState.eatElseClause(
 	allowPayload: Boolean,
 	parseBody: () -> Unit,
