@@ -3,8 +3,7 @@ package com.zigocracy.sdk.engine.vfs
 /**
  * Immutable point-in-time state captured by [DefaultVfs.createSnapshot].
  *
- * Durability revisions cascade monotonically: bumping [Durability.High] advances High, Medium, and
- * Low; bumping [Durability.Medium] advances Medium and Low; bumping [Durability.Low] advances Low.
+ * Maintains the monotonic cascade invariant `highRevision <= mediumRevision <= lowRevision <= revision`.
  */
 internal class VfsState(
 	val revision: VfsRevision,

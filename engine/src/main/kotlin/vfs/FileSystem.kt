@@ -9,16 +9,25 @@ import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
 
 /**
- * Low-level physical storage boundary used by [Vfs] to read [VfsPath.System] entries.
+ * Disk-reading boundary used by [Vfs] for [VfsPath.System] entries.
+ *
+ * Implementations must be thread-safe: [VfsSnapshot] invokes [read] concurrently across reader
+ * threads without external synchronization.
  */
 interface FileSystem {
+	/**
+	 * Reads [path] from disk and returns a [VfsReadResult].
+	 *
+	 * Report I/O failures as [VfsReadResult.IoError] instead of throwing [IOException].
+	 */
 	fun read(path: VfsPath.System): VfsReadResult
 }
 
 /**
  * [FileSystem] backed by the host OS via `java.nio.file`.
  *
- * Files exceeding [maxFileSizeBytes] are rejected before allocation with [VfsReadResult.TooLarge].
+ * File size is checked before reading bytes into memory. Files larger than [maxFileSizeBytes]
+ * return [VfsReadResult.TooLarge].
  */
 class OsFileSystem(
 	val maxFileSizeBytes: Long = DEFAULT_MAX_FILE_SIZE_BYTES,

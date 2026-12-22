@@ -1,7 +1,7 @@
 package com.zigocracy.sdk.engine.vfs
 
 /**
- * Monotonic version counter incremented whenever observable content in a [Vfs] changes.
+ * Monotonic version counter incremented whenever visible content in a [Vfs] changes.
  */
 @JvmInline
 value class VfsRevision(val value: Long) : Comparable<VfsRevision> {

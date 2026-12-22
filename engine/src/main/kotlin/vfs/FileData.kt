@@ -1,45 +1,49 @@
 package com.zigocracy.sdk.engine.vfs
 
 /**
- * Result of strictly decoding a [FileData] payload as UTF-8.
+ * Outcome of strictly decoding [FileData] as UTF-8.
  */
 sealed interface TextDecodeResult {
+	/** Valid UTF-8 text. */
 	@JvmInline
 	value class Ok(val text: String) : TextDecodeResult
 
+	/** The underlying bytes contain an invalid UTF-8 byte sequence. */
 	data object InvalidUtf8 : TextDecodeResult
 }
 
 /**
- * Result of strictly encoding a [FileData] payload as UTF-8 bytes.
+ * Outcome of strictly encoding [FileData] as UTF-8 bytes.
  */
 sealed interface ByteEncodeResult {
+	/** Valid UTF-8 bytes. */
 	@JvmInline
 	value class Ok(val bytes: FileData.Bytes) : ByteEncodeResult
 
+	/** The underlying text contains an unpaired UTF-16 surrogate. */
 	data object InvalidUtf16 : ByteEncodeResult
 }
 
 /**
- * Immutable file payload stored in its native arrival representation to avoid keeping duplicate
- * `ByteArray` and `String` copies in the JVM heap.
+ * Immutable file content stored in the form it arrived in: [Bytes] from [FileSystem] reads and
+ * [Text] from in-memory overlays.
  *
- * Disk files arrive as [Bytes]; editor overlays arrive as [Text].
+ * Convert between representations on demand via [decodeUtf8] and [encodeUtf8].
  */
 sealed interface FileData {
 	/**
-	 * Decodes the payload as strict UTF-8 without stripping a leading BOM (`U+FEFF`).
+	 * Decodes this content as strict UTF-8, preserving any leading BOM (`U+FEFF`).
 	 */
 	fun decodeUtf8(): TextDecodeResult
 
 	/**
-	 * Encodes the payload as strict UTF-8 bytes.
+	 * Encodes this content as strict UTF-8 bytes.
 	 */
 	fun encodeUtf8(): ByteEncodeResult
 
 	/**
 	 * Compares two payloads by content, bridging [Text] and [Bytes] via strict UTF-8 encoding
-	 * when comparing across representations.
+	 * when their representations differ.
 	 */
 	fun contentEquals(other: FileData): Boolean = when (this) {
 		is Text -> when (other) {
@@ -56,13 +60,19 @@ sealed interface FileData {
 	}
 
 	/**
-	 * Raw byte payload read from storage.
+	 * Immutable raw byte content read from [FileSystem].
+	 *
+	 * Defensive copies on construction ([copyOf]) and export ([copyBytes]) guarantee that callers
+	 * cannot mutate cached snapshot bytes. Equality and hashing compare byte contents.
 	 */
 	class Bytes private constructor(private val rawBytes: ByteArray) : FileData {
+		/** Number of bytes in this payload. */
 		val size: Int get() = rawBytes.size
 
+		/** Returns the byte at [index] without copying the backing array. */
 		fun byteAt(index: Int): Byte = rawBytes[index]
 
+		/** Returns a fresh defensive copy of the backing byte array. */
 		fun copyBytes(): ByteArray = rawBytes.copyOf()
 
 		override fun decodeUtf8(): TextDecodeResult = try {
@@ -81,6 +91,7 @@ sealed interface FileData {
 		override fun toString(): String = "FileData.Bytes(size=$size)"
 
 		companion {
+			/** Creates an immutable [Bytes] instance from a defensive copy of [bytes]. */
 			fun copyOf(bytes: ByteArray): Bytes = Bytes(bytes.copyOf())
 
 			internal fun wrapTrusted(bytes: ByteArray): Bytes = Bytes(bytes)
@@ -88,7 +99,10 @@ sealed interface FileData {
 	}
 
 	/**
-	 * UTF-16 text payload supplied by an in-memory overlay (such as an LSP buffer).
+	 * Text content supplied by an in-memory overlay.
+	 *
+	 * Calling [encodeUtf8] returns [ByteEncodeResult.InvalidUtf16] if [text] contains an unpaired
+	 * UTF-16 surrogate.
 	 */
 	@JvmInline
 	value class Text(val text: String) : FileData {

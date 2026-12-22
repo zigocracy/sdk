@@ -3,8 +3,8 @@ package com.zigocracy.sdk.engine.vfs
 /**
  * Immutable copy-on-write table indexed by dense non-negative integer IDs (such as [FileId.raw]).
  *
- * Stores entries in fixed-size 1024-slot pages so reads are O(1) array lookups without hashing
- * or boxing, and point updates copy only the root page directory plus one affected page.
+ * Entries are grouped into fixed-size 1024-slot pages so point updates copy only the root page
+ * directory and the single affected page.
  */
 internal class PagedTable<T : Any> private constructor(
 	private val pages: Array<Array<Any?>?>,
