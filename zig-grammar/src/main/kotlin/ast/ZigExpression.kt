@@ -36,6 +36,19 @@ sealed interface ZigExpression : ZigNode {
 		override val width: CodeUnits,
 	) : ZigExpression
 
+	/**
+	 * An error union type expression (`E!T`) or an inferred error union return type (`!T`).
+	 *
+	 * [errorSet] is `null` when the error set is inferred on a function declaration.
+	 */
+	@JvmRecord
+	data class ErrorUnion(
+		val errorSet: ZigExpression?,
+		val payload: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
 	@JvmRecord
 	data class Error(
 		override val startOffset: CodeUnits,

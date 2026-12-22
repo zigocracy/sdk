@@ -6,6 +6,7 @@ import com.zigocracy.sdk.zig.literals.FloatDecodeResult
 import com.zigocracy.sdk.zig.literals.LiteralDecoder
 import com.zigocracy.sdk.zig.literals.QuotedIdentifierResult
 import com.zigocracy.sdk.zig.syntax.NodeKind
+import com.zigocracy.sdk.zig.syntax.SyntaxChildCursor
 import com.zigocracy.sdk.zig.syntax.SyntaxRef
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.syntax.TokenKind
@@ -23,8 +24,40 @@ internal class ZigAstBuilder(
 	private var astDiagnostics: MutableList<SyntaxDiagnostic>? = null
 
 	private val SyntaxRef.start: CodeUnits get() = index.startOffset(this)
+	private val SyntaxRef.end: CodeUnits get() = index.endOffset(this)
 	private val SyntaxRef.width: CodeUnits get() = index.width(this)
 	private fun SyntaxRef.text(): String = index.text(this, source)
+
+	fun buildDocument(): ZigDocument {
+		val rootRef = index.root
+		val topLevelDocs = mutableListOf<String>()
+		val declarations = mutableListOf<ZigDeclaration>()
+		val fields = mutableListOf<ZigStructField>()
+		val cursor = index.significantChildrenOf(rootRef)
+
+		while (cursor.hasNext) {
+			val child = cursor.next()!!
+			when (index.kind(child)) {
+				TokenKind.TopLevelDocComment -> topLevelDocs.add(stripDocComment(child, "//!"))
+				NodeKind.VarDeclaration -> declarations.add(convertVarDeclaration(child))
+				NodeKind.FnDeclaration -> declarations.add(convertFnDeclaration(child))
+				NodeKind.TestDeclaration -> declarations.add(convertTestDeclaration(child))
+				NodeKind.ComptimeDeclaration -> declarations.add(convertComptimeDeclaration(child))
+				NodeKind.PlaceholderDeclaration -> declarations.add(ZigErrorDeclaration(child.start, child.width))
+				NodeKind.ContainerField -> fields.add(convertStructField(child))
+				else -> Unit
+			}
+		}
+
+		val file = ZigFile(
+			topLevelDocComments = topLevelDocs,
+			declarations = declarations,
+			fields = fields,
+			startOffset = rootRef.start,
+			width = rootRef.width,
+		)
+		return ZigDocument(file, collectDiagnostics())
+	}
 
 	internal fun buildRootExpression(): Pair<ZigExpression, List<SyntaxDiagnostic>> {
 		val rootRef = index.root
@@ -41,6 +74,296 @@ internal class ZigAstBuilder(
 		return expr to collectDiagnostics()
 	}
 
+	// region Declarations & Clauses
+
+	private fun convertVarDeclaration(ref: SyntaxRef): ZigVarDeclaration {
+		val docs = mutableListOf<String>()
+		val modifiers = mutableListOf<ZigModifier>()
+		var isConst = true
+		var name: ZigName? = null
+		var type: ZigExpression? = null
+		var alignment: ZigAlignment? = null
+		var addrSpace: ZigExpression? = null
+		var linkSection: ZigExpression? = null
+		var initializer: ZigExpression? = null
+
+		val cursor = index.significantChildrenOf(ref)
+		while (cursor.peekToken() == TokenKind.DocComment) {
+			docs.add(stripDocComment(cursor.next()!!, "///"))
+		}
+		collectModifiers(cursor, modifiers)
+
+		when {
+			cursor.eat(TokenKind.ConstKeyword) -> isConst = true
+			cursor.eat(TokenKind.VarKeyword) -> isConst = false
+		}
+		name = cursor.takeToken(TokenKind.Identifier)?.let(::decodeName)
+
+		if (cursor.eat(TokenKind.Colon)) {
+			type = cursor.takeNode()?.let(::convertExpression)
+		}
+
+		while (cursor.hasNext) {
+			when (cursor.peekNode()) {
+				NodeKind.Alignment -> alignment = convertAlignment(cursor.next()!!)
+				NodeKind.AddrSpace -> addrSpace = convertClauseExpression(cursor.next()!!)
+				NodeKind.LinkSection -> linkSection = convertClauseExpression(cursor.next()!!)
+				else -> break
+			}
+		}
+
+		if (cursor.eat(TokenKind.Assign)) {
+			initializer = cursor.takeNode()?.let(::convertExpression)
+		}
+
+		return ZigVarDeclaration(
+			docComments = docs,
+			modifiers = modifiers,
+			header = ZigVarHeader(
+				isConst = isConst,
+				name = name,
+				type = type,
+				alignment = alignment,
+				addrSpace = addrSpace,
+				linkSection = linkSection,
+			),
+			initializer = initializer,
+			startOffset = ref.start,
+			width = ref.width,
+		)
+	}
+
+	private fun convertFnDeclaration(ref: SyntaxRef): ZigFnDeclaration {
+		val docs = mutableListOf<String>()
+		val modifiers = mutableListOf<ZigModifier>()
+		val cursor = index.significantChildrenOf(ref)
+
+		while (cursor.peekToken() == TokenKind.DocComment) {
+			docs.add(stripDocComment(cursor.next()!!, "///"))
+		}
+		collectModifiers(cursor, modifiers)
+		cursor.eat(TokenKind.FnKeyword)
+
+		val name = cursor.takeToken(TokenKind.Identifier)?.let(::decodeName)
+		val params = cursor.takeNode(NodeKind.ParameterList)?.let(::convertParameterList) ?: []
+
+		var alignment: ZigAlignment? = null
+		var addrSpace: ZigExpression? = null
+		var linkSection: ZigExpression? = null
+		var callConv: ZigExpression? = null
+		while (cursor.hasNext) {
+			when (cursor.peekNode()) {
+				NodeKind.Alignment -> alignment = convertAlignment(cursor.next()!!)
+				NodeKind.AddrSpace -> addrSpace = convertClauseExpression(cursor.next()!!)
+				NodeKind.LinkSection -> linkSection = convertClauseExpression(cursor.next()!!)
+				NodeKind.CallConv -> callConv = convertClauseExpression(cursor.next()!!)
+				else -> break
+			}
+		}
+
+		val bangToken = cursor.takeToken(TokenKind.ExclamationMark)
+		val rawReturnType = cursor.takeNode()?.let(::convertExpression)
+			?: ZigExpression.Error(ref.end, 0)
+		val returnType = if (bangToken != null) {
+			ZigExpression.ErrorUnion(
+				errorSet = null,
+				payload = rawReturnType,
+				startOffset = bangToken.start,
+				width = rawReturnType.endOffset - bangToken.start,
+			)
+		} else {
+			rawReturnType
+		}
+		val body = cursor.takeNode(NodeKind.Block)?.let(::convertBlock)
+
+		return ZigFnDeclaration(
+			docComments = docs,
+			modifiers = modifiers,
+			name = name,
+			parameters = params,
+			alignment = alignment,
+			addrSpace = addrSpace,
+			linkSection = linkSection,
+			callConv = callConv,
+			returnType = returnType,
+			body = body,
+			startOffset = ref.start,
+			width = ref.width,
+		)
+	}
+
+	private fun convertParameterList(ref: SyntaxRef): List<ZigParameter> {
+		val params = mutableListOf<ZigParameter>()
+		val cursor = index.significantChildrenOf(ref)
+		while (cursor.hasNext) {
+			val param = cursor.takeNode(NodeKind.Parameter)
+			if (param != null) {
+				params.add(convertParameter(param))
+			} else {
+				cursor.next()
+			}
+		}
+		return params
+	}
+
+	private fun convertParameter(ref: SyntaxRef): ZigParameter {
+		val cursor = index.significantChildrenOf(ref)
+		if (cursor.eat(TokenKind.Ellipsis)) {
+			return ZigParameter.Variadic(ref.start, ref.width)
+		}
+
+		val docs = mutableListOf<String>()
+		while (cursor.peekToken() == TokenKind.DocComment) {
+			docs.add(stripDocComment(cursor.next()!!, "///"))
+		}
+
+		var isNoalias = false
+		var isComptime = false
+		while (true) {
+			when {
+				cursor.eat(TokenKind.NoaliasKeyword) -> isNoalias = true
+				cursor.eat(TokenKind.ComptimeKeyword) -> isComptime = true
+				else -> break
+			}
+		}
+
+		val name: ZigIdentifier? = when (cursor.peekToken()) {
+			TokenKind.Identifier -> decodeName(cursor.next()!!)
+			TokenKind.BlankIdentifier -> cursor.next()!!.let { ZigBlank(it.start, it.width) }
+			else -> null
+		}
+		cursor.eat(TokenKind.Colon)
+
+		val anytypeToken = cursor.takeToken(TokenKind.AnytypeKeyword)
+		val type: ZigParameterType = if (anytypeToken != null) {
+			ZigParameterType.Anytype(anytypeToken.start, anytypeToken.width)
+		} else {
+			val expr = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+			ZigParameterType.Explicit(expr)
+		}
+
+		return ZigParameter.Regular(
+			docComments = docs,
+			isNoalias = isNoalias,
+			isComptime = isComptime,
+			name = name,
+			type = type,
+			startOffset = ref.start,
+			width = ref.width,
+		)
+	}
+
+	private fun convertStructField(ref: SyntaxRef): ZigStructField {
+		val docs = mutableListOf<String>()
+		val cursor = index.significantChildrenOf(ref)
+
+		while (cursor.peekToken() == TokenKind.DocComment) {
+			docs.add(stripDocComment(cursor.next()!!, "///"))
+		}
+		val isComptime = cursor.eat(TokenKind.ComptimeKeyword)
+
+		val name: ZigIdentifier? = when (cursor.peekToken()) {
+			TokenKind.Identifier -> decodeName(cursor.next()!!)
+			TokenKind.BlankIdentifier -> cursor.next()!!.let { ZigBlank(it.start, it.width) }
+			else -> null
+		}
+		cursor.eat(TokenKind.Colon)
+
+		val type = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		val alignment = cursor.takeNode(NodeKind.Alignment)?.let(::convertAlignment)
+		val defaultValue = if (cursor.eat(TokenKind.Assign)) {
+			cursor.takeNode()?.let(::convertExpression)
+		} else {
+			null
+		}
+
+		return ZigStructField(
+			docComments = docs,
+			isComptime = isComptime,
+			name = name,
+			type = type,
+			alignment = alignment,
+			defaultValue = defaultValue,
+			startOffset = ref.start,
+			width = ref.width,
+		)
+	}
+
+	private fun convertTestDeclaration(ref: SyntaxRef): ZigTestDeclaration {
+		val cursor = index.significantChildrenOf(ref)
+		cursor.eat(TokenKind.TestKeyword)
+
+		val name: ZigTestName? = when (cursor.peekToken()) {
+			TokenKind.StringLiteral -> {
+				val token = cursor.next()!!
+				LiteralDecoder.decodeStringBytes(token.text())?.let {
+					ZigTestName.StringLiteral(ZigByteString.wrapTrusted(it), token.start, token.width)
+				}
+			}
+			TokenKind.Identifier -> decodeName(cursor.next()!!)?.let(ZigTestName::Identifier)
+			else -> null
+		}
+
+		val body = cursor.takeNode(NodeKind.Block)?.let(::convertBlock)
+			?: ZigBlock(null, [], ref.end, 0)
+		return ZigTestDeclaration(name, body, ref.start, ref.width)
+	}
+
+	private fun convertComptimeDeclaration(ref: SyntaxRef): ZigComptimeDeclaration {
+		val cursor = index.significantChildrenOf(ref)
+		cursor.eat(TokenKind.ComptimeKeyword)
+		val body = cursor.takeNode(NodeKind.Block)?.let(::convertBlock)
+			?: ZigBlock(null, [], ref.end, 0)
+		return ZigComptimeDeclaration(body, ref.start, ref.width)
+	}
+
+	private fun collectModifiers(
+		cursor: SyntaxChildCursor,
+		out: MutableList<ZigModifier>,
+	) {
+		while (true) {
+			when (cursor.peekToken()) {
+				TokenKind.PubKeyword -> cursor.next()!!.let { out.add(ZigModifier.Pub(it.start, it.width)) }
+				TokenKind.ExportKeyword -> cursor.next()!!.let { out.add(ZigModifier.Export(it.start, it.width)) }
+				TokenKind.InlineKeyword -> cursor.next()!!.let { out.add(ZigModifier.Inline(it.start, it.width)) }
+				TokenKind.NoinlineKeyword -> cursor.next()!!.let { out.add(ZigModifier.Noinline(it.start, it.width)) }
+				TokenKind.ThreadlocalKeyword -> cursor.next()!!.let { out.add(ZigModifier.Threadlocal(it.start, it.width)) }
+				TokenKind.ComptimeKeyword -> cursor.next()!!.let { out.add(ZigModifier.Comptime(it.start, it.width)) }
+				TokenKind.ExternKeyword -> {
+					val externToken = cursor.next()!!
+					val libToken = cursor.takeToken(TokenKind.StringLiteral)
+					val library = libToken?.let { LiteralDecoder.decodeStringBytes(it.text())?.let(ZigByteString::wrapTrusted) }
+					val endOffset = libToken?.end ?: externToken.end
+					out.add(ZigModifier.Extern(library, externToken.start, endOffset - externToken.start))
+				}
+				else -> break
+			}
+		}
+	}
+
+	private fun convertAlignment(ref: SyntaxRef): ZigAlignment {
+		val cursor = index.significantChildrenOf(ref)
+		cursor.eat(TokenKind.AlignKeyword)
+		cursor.eat(TokenKind.LeftParen)
+		val expr = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		var bitOffset: ZigExpression? = null
+		var hostSize: ZigExpression? = null
+		if (cursor.eat(TokenKind.Colon)) {
+			bitOffset = cursor.takeNode()?.let(::convertExpression)
+			if (cursor.eat(TokenKind.Colon)) {
+				hostSize = cursor.takeNode()?.let(::convertExpression)
+			}
+		}
+		return ZigAlignment(expr, bitOffset, hostSize, ref.start, ref.width)
+	}
+
+	private fun convertClauseExpression(ref: SyntaxRef): ZigExpression {
+		val expr = index.significantChildrenOf(ref).skipToNode()
+		return if (expr != null) convertExpression(expr) else ZigExpression.Error(ref.end, 0)
+	}
+
+	// endregion
+
 	// region Blocks & Statements
 
 	private fun convertBlock(ref: SyntaxRef): ZigBlock {
@@ -52,6 +375,7 @@ internal class ZigAstBuilder(
 			val child = cursor.next()!!
 			when (index.nodeKind(child)) {
 				NodeKind.LabelDeclaration -> label = convertLabelName(child)
+				NodeKind.VarDeclaration -> statements.add(convertVarDeclaration(child))
 				NodeKind.ExpressionStatement -> {
 					val inner = index.significantChildrenOf(child).takeNode()
 					val expr = if (inner != null) {
@@ -98,6 +422,7 @@ internal class ZigAstBuilder(
 		NodeKind.DotIdentifierExpression -> convertDotIdentifier(ref)
 		NodeKind.ErrorAccessExpression -> convertErrorAccess(ref)
 		NodeKind.UnreachableExpression -> ZigExpression.Unreachable(ref.start, ref.width)
+		NodeKind.ErrorUnionExpression -> convertErrorUnion(ref)
 		NodeKind.LiteralExpression -> convertLiteral(ref)
 		NodeKind.Block -> convertBlock(ref)
 		NodeKind.PlaceholderExpression -> ZigExpression.Error(ref.start, ref.width)
@@ -131,6 +456,14 @@ internal class ZigAstBuilder(
 		cursor.eat(TokenKind.Dot)
 		val name = cursor.takeToken(TokenKind.Identifier)?.let(::decodeName)
 		return ZigExpression.ErrorAccess(name, ref.start, ref.width)
+	}
+
+	private fun convertErrorUnion(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val errorSet = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.start, 0)
+		cursor.eat(TokenKind.ExclamationMark)
+		val payload = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		return ZigExpression.ErrorUnion(errorSet, payload, ref.start, ref.width)
 	}
 
 	private fun convertLiteral(ref: SyntaxRef): ZigExpression {
@@ -204,6 +537,9 @@ internal class ZigAstBuilder(
 			QuotedIdentifierResult.Malformed -> null
 		}
 	}
+
+	private fun stripDocComment(token: SyntaxRef, prefix: String): String =
+		token.text().removePrefix(prefix)
 
 	private fun report(code: DiagnosticCode.ZigAstError, startOffset: CodeUnits, width: CodeUnits) {
 		val list = astDiagnostics ?: mutableListOf<SyntaxDiagnostic>().also { astDiagnostics = it }
