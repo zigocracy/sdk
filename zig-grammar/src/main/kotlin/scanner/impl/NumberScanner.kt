@@ -5,7 +5,7 @@ import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
 import com.zigocracy.sdk.zig.scanner.ScanResult
 import com.zigocracy.sdk.zig.scanner.Scanner
 import com.zigocracy.sdk.zig.scanner.util.NumberAccumulator
-import com.zigocracy.sdk.zig.scanner.util.NumberBase
+import com.zigocracy.sdk.zig.literals.NumberBase
 import com.zigocracy.sdk.zig.scanner.util.isZigDecimalDigit
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import com.zigocracy.sdk.zig.text.TextReader

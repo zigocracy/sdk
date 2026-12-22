@@ -14,6 +14,7 @@ kotlin {
 		freeCompilerArgs.addAll(
 			"-Xcollection-literals",
 			"-Xcompanion-blocks-and-extensions",
+			"-opt-in=kotlin.text.unicode.ExperimentalUnicodeApi",
 		)
 	}
 }

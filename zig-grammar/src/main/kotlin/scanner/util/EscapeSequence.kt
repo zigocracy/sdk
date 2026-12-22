@@ -2,6 +2,7 @@ package com.zigocracy.sdk.zig.scanner.util
 
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.lexer.TokenDiagnostic
+import com.zigocracy.sdk.zig.literals.Escapes
 import com.zigocracy.sdk.zig.text.CodeUnits
 import com.zigocracy.sdk.zig.text.TextReader
 
@@ -31,7 +32,7 @@ internal object EscapeSequence {
 			'x' -> scanHexEscape(reader, base, context, diagnostics)
 			'u' -> scanUnicodeEscape(reader, base, context, diagnostics)
 			else -> {
-				if (nextChar.isZigSimpleEscape()) {
+				if (Escapes.isSimple(nextChar)) {
 					2 // Backslash + valid character
 				} else {
 					// Stop before a newline boundary to preserve structural whitespace tokenization
@@ -98,10 +99,7 @@ internal object EscapeSequence {
 		return malformedWidth
 	}
 
-	private const val MIN_UNICODE_DIGITS = 1
-	private const val MAX_UNICODE_DIGITS = 6
-
-	private const val MAX_MALFORMED_BODY_LIMIT = MAX_UNICODE_DIGITS * 2
+	private const val MAX_MALFORMED_BODY_LIMIT = Escapes.MAX_UNICODE_DIGITS * 2
 	private const val TOTAL_MALFORMED_ESCAPE_LIMIT = "\\u{".length + MAX_MALFORMED_BODY_LIMIT + "}".length
 
 	private fun scanUnicodeEscape(
@@ -116,7 +114,7 @@ internal object EscapeSequence {
 			var digitCount = 0
 			var offset = 3
 
-			while (offset < unicodeChunk.length && digitCount < MAX_UNICODE_DIGITS) {
+			while (offset < unicodeChunk.length && digitCount < Escapes.MAX_UNICODE_DIGITS) {
 				if (!unicodeChunk[offset].isZigHexDigit()) {
 					break
 				}
@@ -124,7 +122,7 @@ internal object EscapeSequence {
 				offset++
 			}
 
-			if (digitCount in MIN_UNICODE_DIGITS..MAX_UNICODE_DIGITS &&
+			if (digitCount in Escapes.UNICODE_DIGIT_RANGE &&
 				offset < unicodeChunk.length &&
 				unicodeChunk[offset] == '}'
 			) {
