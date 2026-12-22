@@ -36,4 +36,4 @@ data class ZigName(
 data class ZigBlank(
 	override val startOffset: CodeUnits,
 	override val width: CodeUnits,
-) : ZigIdentifier
+) : ZigIdentifier, ZigExpression
