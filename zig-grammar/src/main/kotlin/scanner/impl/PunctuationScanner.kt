@@ -102,7 +102,7 @@ internal object PunctuationScanner : Scanner {
 				return ScanResult.Matched(
 					tokenKind,
 					width,
-					diagnostics = emptyList()
+					diagnostics = []
 				)
 			}
 		}

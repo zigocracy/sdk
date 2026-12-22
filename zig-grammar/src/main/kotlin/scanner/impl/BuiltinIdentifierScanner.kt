@@ -28,7 +28,7 @@ internal object BuiltinIdentifierScanner : Scanner {
 		return ScanResult.Matched(
 			TokenKind.BuiltinIdentifier,
 			width,
-			diagnostics = emptyList()
+			diagnostics = []
 		)
 	}
 }

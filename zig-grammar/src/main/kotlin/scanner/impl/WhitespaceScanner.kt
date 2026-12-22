@@ -23,7 +23,7 @@ internal object WhitespaceScanner : Scanner {
 				return ScanResult.Matched(
 					TokenKind.Whitespace,
 					width,
-					diagnostics = emptyList()
+					diagnostics = []
 				)
 			}
 
@@ -32,7 +32,7 @@ internal object WhitespaceScanner : Scanner {
 				return ScanResult.Matched(
 					TokenKind.Newline,
 					width,
-					diagnostics = emptyList()
+					diagnostics = []
 				)
 			}
 

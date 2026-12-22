@@ -39,7 +39,7 @@ class SyntaxStreamBuilder {
 	 * keyword, operator, or identifier, as well as any interleaved syntax trivia.
 	 * The added token becomes part of the grammatical element being built.
 	 */
-	fun addToken(kind: TokenKind, width: CodeUnits, diagnostics: List<TokenDiagnostic> = emptyList()) {
+	fun addToken(kind: TokenKind, width: CodeUnits, diagnostics: List<TokenDiagnostic> = []) {
 		val tokenStart = currentOffset
 		events.add(TokenEvent(kind, width))
 		currentOffset += width
