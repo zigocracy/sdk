@@ -58,12 +58,8 @@ private fun ParserState.parsePayloadCapture(allowPointer: Boolean) {
 	if (allowPointer) {
 		eat(TokenKind.Asterisk)
 	}
-	if (current() == TokenKind.BlankIdentifier) {
-		bump()
-	} else {
-		withBarrier(PAYLOAD_ITEM_BARRIER) {
-			expect(TokenKind.Identifier)
-		}
+	withBarrier(PAYLOAD_ITEM_BARRIER) {
+		expectIdentifierOrBlank()
 	}
 }
 
@@ -170,6 +166,17 @@ internal fun ParserState.inBraces(block: () -> Unit) {
  */
 internal fun ParserState.inBrackets(block: () -> Unit) {
 	delimited(TokenKind.LeftBracket, TokenKind.RightBracket, block)
+}
+
+/**
+ * Consumes a `_` blank identifier if present, or expects an [TokenKind.Identifier].
+ */
+internal fun ParserState.expectIdentifierOrBlank() {
+	if (current() == TokenKind.BlankIdentifier) {
+		bump()
+	} else {
+		expect(TokenKind.Identifier)
+	}
 }
 
 /**

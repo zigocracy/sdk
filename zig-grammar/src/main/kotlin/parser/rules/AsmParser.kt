@@ -73,11 +73,7 @@ private fun ParserState.parseAsmOperandHeader() {
 	withBarrier(ASM_SYMBOL_BARRIER) {
 		inBrackets {
 			withBarrier(RIGHT_BRACKET) {
-				if (current() == TokenKind.BlankIdentifier) {
-					bump()
-				} else {
-					expect(TokenKind.Identifier)
-				}
+				expectIdentifierOrBlank()
 			}
 		}
 	}
