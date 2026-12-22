@@ -424,6 +424,10 @@ internal class ZigAstBuilder(
 		NodeKind.UnreachableExpression -> ZigExpression.Unreachable(ref.start, ref.width)
 		NodeKind.ErrorUnionExpression -> convertErrorUnion(ref)
 		NodeKind.LiteralExpression -> convertLiteral(ref)
+		NodeKind.UnaryExpression -> convertUnary(ref)
+		NodeKind.ComptimeExpression -> convertKeywordUnary(ref, TokenKind.ComptimeKeyword, ZigUnaryOperator.Comptime)
+		NodeKind.NosuspendExpression -> convertKeywordUnary(ref, TokenKind.NosuspendKeyword, ZigUnaryOperator.Nosuspend)
+		NodeKind.BinaryExpression -> convertBinary(ref)
 		NodeKind.Block -> convertBlock(ref)
 		NodeKind.PlaceholderExpression -> ZigExpression.Error(ref.start, ref.width)
 		else -> ZigExpression.Error(ref.start, ref.width)
@@ -464,6 +468,97 @@ internal class ZigAstBuilder(
 		cursor.eat(TokenKind.ExclamationMark)
 		val payload = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
 		return ZigExpression.ErrorUnion(errorSet, payload, ref.start, ref.width)
+	}
+
+	private fun convertUnary(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val opToken = cursor.next() ?: return ZigExpression.Error(ref.start, ref.width)
+		val operator = when (index.tokenKind(opToken)) {
+			TokenKind.Minus -> ZigUnaryOperator.Negate
+			TokenKind.MinusWrap -> ZigUnaryOperator.NegateWrap
+			TokenKind.Tilde -> ZigUnaryOperator.BitwiseNot
+			TokenKind.ExclamationMark -> ZigUnaryOperator.LogicalNot
+			TokenKind.BitwiseAnd -> ZigUnaryOperator.AddressOf
+			TokenKind.TryKeyword -> ZigUnaryOperator.Try
+			else -> return ZigExpression.Error(ref.start, ref.width)
+		}
+		val operand = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		return ZigExpression.Unary(operator, operand, ref.start, ref.width)
+	}
+
+	private fun convertKeywordUnary(
+		ref: SyntaxRef,
+		keyword: TokenKind,
+		operator: ZigUnaryOperator,
+	): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		cursor.eat(keyword)
+		val operand = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		return ZigExpression.Unary(operator, operand, ref.start, ref.width)
+	}
+
+	private fun convertBinary(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val left = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.start, 0)
+		val opToken = cursor.next() ?: return ZigExpression.Error(ref.start, ref.width)
+
+		if (index.tokenKind(opToken) == TokenKind.CatchKeyword) {
+			val payload = cursor.takeNode(NodeKind.Payload)?.let(::convertSingleIdentifierPayload)
+			val fallback = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+			return ZigExpression.Catch(left, payload, fallback, ref.start, ref.width)
+		}
+
+		// Parser recovers `a && b` by emitting two adjacent BitwiseAnd tokens.
+		val operator = if (index.tokenKind(opToken) == TokenKind.BitwiseAnd && cursor.eat(TokenKind.BitwiseAnd)) {
+			ZigBinaryOperator.And
+		} else {
+			mapBinaryOperator(index.tokenKind(opToken)) ?: return ZigExpression.Error(ref.start, ref.width)
+		}
+		val right = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		return ZigExpression.Binary(left, operator, right, ref.start, ref.width)
+	}
+
+	private fun convertSingleIdentifierPayload(ref: SyntaxRef): ZigIdentifier? {
+		val cursor = index.significantChildrenOf(ref)
+		cursor.eat(TokenKind.BitwiseOr)
+		return when (cursor.peekToken()) {
+			TokenKind.Identifier -> decodeName(cursor.next()!!)
+			TokenKind.BlankIdentifier -> cursor.next()!!.let { ZigBlank(it.start, it.width) }
+			else -> null
+		}
+	}
+
+	private fun mapBinaryOperator(kind: TokenKind?): ZigBinaryOperator? = when (kind) {
+		TokenKind.Plus -> ZigBinaryOperator.Plus
+		TokenKind.Minus -> ZigBinaryOperator.Minus
+		TokenKind.Asterisk -> ZigBinaryOperator.Asterisk
+		TokenKind.Slash -> ZigBinaryOperator.Slash
+		TokenKind.Percent -> ZigBinaryOperator.Percent
+		TokenKind.PlusWrap -> ZigBinaryOperator.PlusWrap
+		TokenKind.MinusWrap -> ZigBinaryOperator.MinusWrap
+		TokenKind.AsteriskWrap -> ZigBinaryOperator.AsteriskWrap
+		TokenKind.PlusSaturate -> ZigBinaryOperator.PlusSaturate
+		TokenKind.MinusSaturate -> ZigBinaryOperator.MinusSaturate
+		TokenKind.AsteriskSaturate -> ZigBinaryOperator.AsteriskSaturate
+		TokenKind.BitwiseAnd -> ZigBinaryOperator.BitwiseAnd
+		TokenKind.BitwiseOr -> ZigBinaryOperator.BitwiseOr
+		TokenKind.BitwiseXor -> ZigBinaryOperator.BitwiseXor
+		TokenKind.Shl -> ZigBinaryOperator.Shl
+		TokenKind.Shr -> ZigBinaryOperator.Shr
+		TokenKind.ShlSaturate -> ZigBinaryOperator.ShlSaturate
+		TokenKind.Equals -> ZigBinaryOperator.Equals
+		TokenKind.NotEquals -> ZigBinaryOperator.NotEquals
+		TokenKind.LessThan -> ZigBinaryOperator.LessThan
+		TokenKind.LessEqual -> ZigBinaryOperator.LessEqual
+		TokenKind.GreaterThan -> ZigBinaryOperator.GreaterThan
+		TokenKind.GreaterEqual -> ZigBinaryOperator.GreaterEqual
+		TokenKind.AndKeyword -> ZigBinaryOperator.And
+		TokenKind.OrKeyword -> ZigBinaryOperator.Or
+		TokenKind.OrelseKeyword -> ZigBinaryOperator.Orelse
+		TokenKind.Concat -> ZigBinaryOperator.Concat
+		TokenKind.Repeat -> ZigBinaryOperator.Repeat
+		TokenKind.ErrorSetMerge -> ZigBinaryOperator.ErrorSetMerge
+		else -> null
 	}
 
 	private fun convertLiteral(ref: SyntaxRef): ZigExpression {

@@ -50,6 +50,32 @@ sealed interface ZigExpression : ZigNode {
 	) : ZigExpression
 
 	@JvmRecord
+	data class Unary(
+		val operator: ZigUnaryOperator,
+		val operand: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
+	data class Binary(
+		val left: ZigExpression,
+		val operator: ZigBinaryOperator,
+		val right: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
+	data class Catch(
+		val target: ZigExpression,
+		val payload: ZigIdentifier?,
+		val fallback: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
 	data class Error(
 		override val startOffset: CodeUnits,
 		override val width: CodeUnits,
