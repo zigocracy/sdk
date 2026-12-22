@@ -2,6 +2,12 @@ package com.zigocracy.sdk.engine.vfs
 
 import java.util.HexFormat
 
+/**
+ * Lexical normalizer backing [VfsPath.System] and [VfsPath.Virtual].
+ *
+ * Operates strictly on strings so Windows drive letters, UNC shares, `\\?\` extended-length
+ * prefixes, and `file://` URIs normalize identically on Windows, Linux, and macOS.
+ */
 internal object VfsPathNormalizer {
 	private data class RootSplit(val root: String, val rest: String)
 
@@ -21,6 +27,11 @@ internal object VfsPathNormalizer {
 		return normalizeSegments("/", slashed.substring(1), rejectDriveSegments = false)
 	}
 
+	// Examples of URI normalization:
+	// - "file:///c%3A/proj/main.zig"     -> "c:/proj/main.zig"
+	// - "file:///C:/proj/main.zig"       -> "c:/proj/main.zig"
+	// - "file://SERVER/Share/main.zig"   -> "//server/share/main.zig"
+	// - "file:///tmp/foo%231.zig"        -> "/tmp/foo#1.zig"
 	fun parseFileUri(uri: String): String? {
 		if (!uri.startsWith("file://", ignoreCase = true)) return null
 		val afterScheme = uri.substring(7)
@@ -98,6 +109,11 @@ internal object VfsPathNormalizer {
 		return after
 	}
 
+	// Examples of root extraction (after backslash -> slash and \\?\ stripping):
+	// - "//SERVER/Share/a.zig" -> RootSplit("//server/share", "a.zig")
+	// - "C:/proj/main.zig"     -> RootSplit("c:/", "proj/main.zig")
+	// - "///usr/lib/std.zig"   -> RootSplit("/", "usr/lib/std.zig")
+	// - "c:relative.zig"       -> null (drive-relative rejected)
 	private fun extractSystemRoot(slashed: String): RootSplit? {
 		if (slashed.startsWith("//") && (slashed.length == 2 || slashed[2] != '/')) {
 			val hostEnd = slashed.indexOf('/', startIndex = 2)

@@ -2,6 +2,13 @@ package com.zigocracy.sdk.engine.vfs
 
 import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * Immutable [VfsSnapshot] implementation over a frozen [VfsState].
+ *
+ * Uncached [VfsPath.System] reads execute outside locks against [fileSystem], commit via
+ * `putIfAbsent` for per-snapshot stability, and notify [onLazyDiskRead] so [DefaultVfs] can
+ * populate an empty shared cache slot without overwriting concurrent syncs.
+ */
 internal class DefaultVfsSnapshot(
 	private val interner: PathInterner,
 	private val frozenState: VfsState,

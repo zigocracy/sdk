@@ -3,8 +3,8 @@ package com.zigocracy.sdk.engine.vfs
 /**
  * Opaque, process-eternal identifier for a canonical [VfsPath].
  *
- * IDs are assigned monotonically by [Vfs] and are never recycled, even when the underlying file
- * is deleted or moved.
+ * [Vfs.intern] assigns a stable [FileId] to any valid path — including paths that do not exist on
+ * disk or point to a directory — and IDs are never recycled when a file is deleted or moved.
  */
 @JvmInline
 value class FileId internal constructor(internal val raw: Int) : Comparable<FileId> {

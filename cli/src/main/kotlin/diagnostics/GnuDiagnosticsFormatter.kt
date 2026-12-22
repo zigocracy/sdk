@@ -2,11 +2,11 @@ package com.zigocracy.sdk.cli.diagnostics
 
 import com.github.ajalt.mordant.terminal.Terminal
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
+import com.zigocracy.sdk.engine.source.SourceFile
 import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.text.LineMap
-import com.zigocracy.sdk.zig.text.SourceFile
 import java.nio.file.Path
 
 internal object GnuDiagnosticsFormatter : DiagnosticsFormatter {

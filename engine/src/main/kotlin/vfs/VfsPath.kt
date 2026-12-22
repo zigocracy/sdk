@@ -3,9 +3,11 @@ package com.zigocracy.sdk.engine.vfs
 import java.nio.file.Path
 
 /**
- * Canonical, platform-independent absolute path within the VFS.
+ * A canonical, platform-independent absolute path within the VFS.
  *
- * Normalization is strictly lexical — no filesystem I/O or symlink resolution is performed.
+ * Paths belong to one of two isolated path spaces: [System] for files backed by [FileSystem], and
+ * [Virtual] for in-memory paths that never touch disk. Normalization operates purely on strings,
+ * so identical inputs produce the same path across Windows, Linux, and macOS.
  */
 sealed interface VfsPath {
 	val raw: String
@@ -17,16 +19,21 @@ sealed interface VfsPath {
 	fun parent(): VfsPath?
 
 	/**
-	 * Resolves [relative] against this directory path within the same path space.
+	 * Resolves [relative] against this path, treating this path as a directory.
 	 *
-	 * Returns `null` if [relative] is empty, absolute, contains a NUL byte or drive prefix,
-	 * or escapes above the root via `..`.
+	 * For example, `c:/proj/src` resolved with `"../lib/util.zig"` yields `c:/proj/lib/util.zig`.
+	 * If this path points to a file, call [parent] first.
+	 *
+	 * @return the normalized path in the same path space, or `null` if [relative] is empty,
+	 *   absolute, contains a NUL byte or drive prefix, or escapes above the root.
 	 */
 	fun resolve(relative: String): VfsPath?
 
 	/**
-	 * Returns `true` if this path equals [other] or is an ancestor directory of [other]
-	 * on a segment boundary.
+	 * Returns `true` if this path equals [other] or is an ancestor directory of [other].
+	 *
+	 * Matching respects segment boundaries: `c:/proj` is a prefix of `c:/proj/a.zig`, but not of
+	 * `c:/project/a.zig`. Paths from different path spaces ([System] vs [Virtual]) never match.
 	 */
 	fun isPrefixOf(other: VfsPath): Boolean {
 		if (this::class != other::class) return false
@@ -36,11 +43,11 @@ sealed interface VfsPath {
 	}
 
 	/**
-	 * An absolute path backed by the host filesystem (POSIX, Windows drive, or UNC share).
+	 * A canonical absolute path in the system path space (POSIX, Windows drive, or UNC share).
 	 *
-	 * Uses `/` separators, collapses `.` and `..`, lowercases Windows drive letters (`c:/...`)
-	 * and UNC host/share names (`//host/share/...`), strips `\\?\` extended-length prefixes, and
-	 * rejects drive-relative paths (`c:foo`).
+	 * Normalization uses `/` separators, collapses `.` and `..`, lowercases Windows drive letters
+	 * (`c:/...`) and UNC host/share names (`//host/share/...`), strips `\\?\` extended-length
+	 * prefixes, and rejects drive-relative paths (`c:foo`).
 	 */
 	@JvmInline
 	value class System internal constructor(override val raw: String) : VfsPath {
@@ -52,21 +59,24 @@ sealed interface VfsPath {
 		override fun toString(): String = raw
 
 		companion {
-			/**
-			 * Parses and lexically normalizes an absolute OS path, or returns `null` if invalid.
-			 */
+			/** Parses and normalizes an absolute OS path, or returns `null` if invalid. */
 			fun parse(path: String): System? =
 				VfsPathNormalizer.parseSystem(path)?.let(::System)
 
 			/**
-			 * Parses a `file://` URI (including VS Code's `file:///c%3A/...` and RFC 8089 UNC URIs)
-			 * into a canonical [System] path, or returns `null` if malformed.
+			 * Parses a `file://` URI into a canonical [System] path, or returns `null` if
+			 * malformed.
+			 *
+			 * Supports editor variants such as `file:///c%3A/...` and RFC 8089 UNC URIs. Rejects
+			 * URIs containing unencoded `?` query strings or `#` fragments.
 			 */
 			fun fromUri(uri: String): System? =
 				VfsPathNormalizer.parseFileUri(uri)?.let(::System)
 
 			/**
 			 * Converts a host [Path] to a canonical [System] path.
+			 *
+			 * @throws IllegalArgumentException if the absolute path cannot be normalized.
 			 */
 			fun of(path: Path): System {
 				val absolute = path.toAbsolutePath().toString()
@@ -76,8 +86,10 @@ sealed interface VfsPath {
 	}
 
 	/**
-	 * An absolute in-memory path (e.g., `/builtin.zig` or `/untitled/1.zig`) that is never
-	 * resolved against [OsFileSystem].
+	 * A canonical absolute path in the virtual path space (such as `/builtin.zig` or
+	 * `/__untitled/1.zig`).
+	 *
+	 * Virtual paths live purely in memory and are never read from [FileSystem].
 	 */
 	@JvmInline
 	value class Virtual internal constructor(override val raw: String) : VfsPath {
@@ -89,10 +101,7 @@ sealed interface VfsPath {
 		override fun toString(): String = raw
 
 		companion {
-			/**
-			 * Parses and lexically normalizes an absolute virtual path starting with `/`,
-			 * or returns `null` if invalid.
-			 */
+			/** Parses and normalizes an absolute virtual path starting with `/`, or returns `null`. */
 			fun parse(path: String): Virtual? =
 				VfsPathNormalizer.parseVirtual(path)?.let(::Virtual)
 		}

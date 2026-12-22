@@ -1,11 +1,11 @@
 package com.zigocracy.sdk.engine.vfs
 
 /**
- * Default thread-safe [Vfs] implementation backed by a [FileSystem] and copy-on-write [PagedTable]
- * snapshots.
+ * Default thread-safe [Vfs] implementation backed by a [FileSystem].
  *
- * Lock hierarchy: [diskSyncLock] -> [stateLock]. Editor hot paths ([setOverlay], [createSnapshot],
- * and lazy snapshot reads) never acquire [diskSyncLock].
+ * @param fileSystem Backend used to read [VfsPath.System] entries from disk.
+ * @param durabilityRules Prefix rules assigning [Durability] tiers. Unmatched paths default to
+ *   [Durability.Low].
  */
 class DefaultVfs(
 	private val fileSystem: FileSystem = OsFileSystem(),
@@ -15,6 +15,8 @@ class DefaultVfs(
 		durabilityRules.sortedByDescending { it.prefix.raw.length }
 
 	private val interner = PathInterner()
+
+	// Lock hierarchy: always acquire diskSyncLock before stateLock.
 	private val diskSyncLock = Any()
 	private val stateLock = Any()
 

@@ -1,5 +1,9 @@
 package com.zigocracy.sdk.lsp.server
 
+import com.zigocracy.sdk.engine.parse.DefaultParseCache
+import com.zigocracy.sdk.engine.parse.ParseCache
+import com.zigocracy.sdk.engine.vfs.DefaultVfs
+import com.zigocracy.sdk.engine.vfs.Vfs
 import com.zigocracy.sdk.zig.syntax.VisualGroup
 import org.eclipse.lsp4j.*
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
@@ -11,10 +15,12 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal class ZigocracyLanguageServer(
-	private val onExit: (isNormalShutdown: Boolean) -> Unit
+	private val onExit: (isNormalShutdown: Boolean) -> Unit,
+	vfs: Vfs = DefaultVfs(),
+	parseCache: ParseCache = DefaultParseCache(),
 ) : LanguageServer, LanguageClientAware {
 	private lateinit var client: LanguageClient
-	private val textDocumentService = ZigTextDocumentService(this)
+	private val textDocumentService = ZigTextDocumentService(this, vfs, parseCache)
 	private val isShutdownInitiated = AtomicBoolean(false)
 
 	@Volatile
@@ -98,7 +104,9 @@ internal class ZigocracyLanguageServer(
 
 	override fun getWorkspaceService(): WorkspaceService = object : WorkspaceService {
 		override fun didChangeConfiguration(params: DidChangeConfigurationParams) {}
-		override fun didChangeWatchedFiles(params: DidChangeWatchedFilesParams) {}
+		override fun didChangeWatchedFiles(params: DidChangeWatchedFilesParams) {
+			textDocumentService.onWatchedFilesChanged(params.changes)
+		}
 	}
 
 	override fun shutdown(): CompletableFuture<Any> {

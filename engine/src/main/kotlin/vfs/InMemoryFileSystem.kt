@@ -4,6 +4,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Thread-safe in-memory [FileSystem] fake for deterministic testing across modules.
+ *
+ * Missing paths return [VfsReadResult.NotFound].
  */
 class InMemoryFileSystem : FileSystem {
 	private val entries = ConcurrentHashMap<VfsPath.System, VfsReadResult>()
