@@ -1727,5 +1727,132 @@ class ControlFlowParserTest {
 				startOffset = "{ switch (x) { 1 => a".length,
 			)
 		}
+
+		@Test
+		fun `parses single assignments inside nested control-flow expressions and defer`() {
+			val source = """
+				{
+				    while (ok) if (flag) x += 1;
+				    for (0..10) |_| if (x > 0) x -= 1;
+				    defer if (flag) y = false;
+				    switch (y) {
+				        true => if (flag) y = false,
+				        false => y = true,
+				    }
+				}
+			""".trimIndent()
+			val stream = assertExprTree(
+				source = source,
+				expectedTree = """
+					Block
+					  LeftBrace "{"
+					  WhileExpression
+					    WhileKeyword "while"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "ok"
+					    RightParen ")"
+					    ExpressionStatement
+					      IfExpression
+					        IfKeyword "if"
+					        LeftParen "("
+					        IdentifierExpression
+					          Identifier "flag"
+					        RightParen ")"
+					        Assignment
+					          IdentifierExpression
+					            Identifier "x"
+					          PlusAssign "+="
+					          LiteralExpression
+					            IntegerLiteral "1"
+					      Semicolon ";"
+					  ForExpression
+					    ForKeyword "for"
+					    LeftParen "("
+					    ForRange
+					      LiteralExpression
+					        IntegerLiteral "0"
+					      Range ".."
+					      LiteralExpression
+					        IntegerLiteral "10"
+					    RightParen ")"
+					    Payload
+					      BitwiseOr "|"
+					      BlankIdentifier "_"
+					      BitwiseOr "|"
+					    ExpressionStatement
+					      IfExpression
+					        IfKeyword "if"
+					        LeftParen "("
+					        BinaryExpression
+					          IdentifierExpression
+					            Identifier "x"
+					          GreaterThan ">"
+					          LiteralExpression
+					            IntegerLiteral "0"
+					        RightParen ")"
+					        Assignment
+					          IdentifierExpression
+					            Identifier "x"
+					          MinusAssign "-="
+					          LiteralExpression
+					            IntegerLiteral "1"
+					      Semicolon ";"
+					  DeferStatement
+					    DeferKeyword "defer"
+					    IfExpression
+					      IfKeyword "if"
+					      LeftParen "("
+					      IdentifierExpression
+					        Identifier "flag"
+					      RightParen ")"
+					      Assignment
+					        IdentifierExpression
+					          Identifier "y"
+					        Assign "="
+					        IdentifierExpression
+					          Identifier "false"
+					    Semicolon ";"
+					  SwitchExpression
+					    SwitchKeyword "switch"
+					    LeftParen "("
+					    IdentifierExpression
+					      Identifier "y"
+					    RightParen ")"
+					    LeftBrace "{"
+					    SwitchProng
+					      IdentifierExpression
+					        Identifier "true"
+					      FatArrow "=>"
+					      IfExpression
+					        IfKeyword "if"
+					        LeftParen "("
+					        IdentifierExpression
+					          Identifier "flag"
+					        RightParen ")"
+					        Assignment
+					          IdentifierExpression
+					            Identifier "y"
+					          Assign "="
+					          IdentifierExpression
+					            Identifier "false"
+					    Comma ","
+					    SwitchProng
+					      IdentifierExpression
+					        Identifier "false"
+					      FatArrow "=>"
+					      Assignment
+					        IdentifierExpression
+					          Identifier "y"
+					        Assign "="
+					        IdentifierExpression
+					          Identifier "true"
+					    Comma ","
+					    RightBrace "}"
+					  RightBrace "}"
+				""",
+			)
+			assertNoDiagnostics(stream)
+		}
 	}
 }

@@ -267,9 +267,11 @@ private fun ParserState.parseBranchWithOptionalElse(
 
 		BranchMode.Expression -> {
 			withBarrier(ELSE_BARRIER) {
-				parseExpression()
+				parseAssignExpression(allowDestructuring = false)
 			}
-			eatElseClause(allowElsePayload) { parseExpression() }
+			eatElseClause(allowElsePayload) {
+				parseAssignExpression(allowDestructuring = false)
+			}
 		}
 
 		BranchMode.TypeExpression -> {
