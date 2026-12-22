@@ -184,6 +184,103 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			message = "String literal is not valid UTF-8",
 		)
 		// endregion
+
+		// region ZigAstError
+		DiagnosticCode.ZigAstError.NullByteInIdentifier -> DiagnosticPresentation(
+			message = "Identifier cannot contain a null byte",
+			help = "Remove `\\x00` or `\\u{0}` from this identifier.",
+		)
+
+		DiagnosticCode.ZigAstError.InvalidUtf8Identifier -> DiagnosticPresentation(
+			message = "Identifier is not valid UTF-8",
+			help = "Replace non-UTF-8 `\\xNN` escapes with valid UTF-8 bytes or a Unicode escape.",
+		)
+
+		DiagnosticCode.ZigAstError.FloatExponentOutOfRange -> DiagnosticPresentation(
+			message = "Float exponent exceeds supported range",
+			help = "Use a smaller exponent.",
+		)
+
+		DiagnosticCode.ZigAstError.FnTypeNamed -> DiagnosticPresentation(
+			message = "Function type cannot have a name",
+			help = "Remove the function name, for example `fn (i32) void`.",
+		)
+
+		DiagnosticCode.ZigAstError.FnTypeAlignment -> DiagnosticPresentation(
+			message = "Function type cannot have an alignment",
+			help = "Remove the `align(...)` clause from this function type.",
+		)
+
+		DiagnosticCode.ZigAstError.FnTypeAddrSpace -> DiagnosticPresentation(
+			message = "Function type cannot have an address space",
+			help = "Remove the `addrspace(...)` clause from this function type.",
+		)
+
+		DiagnosticCode.ZigAstError.FnTypeLinkSection -> DiagnosticPresentation(
+			message = "Function type cannot have a link section",
+			help = "Remove the `linksection(...)` clause from this function type.",
+		)
+
+		DiagnosticCode.ZigAstError.FnTypeInferredErrorSet -> DiagnosticPresentation(
+			message = "Function type cannot infer an error set",
+			help = "Specify an explicit error set before `!`, for example `anyerror!void`.",
+		)
+
+		DiagnosticCode.ZigAstError.OpaqueLayout -> DiagnosticPresentation(
+			message = "Opaque type cannot have a layout modifier",
+			help = "Remove `extern`, `packed`, or `bitpack` before `opaque`.",
+		)
+
+		DiagnosticCode.ZigAstError.OpaqueField -> DiagnosticPresentation(
+			message = "Opaque type cannot contain fields",
+			help = "Remove the field, or use `struct` if this type has data fields.",
+		)
+
+		DiagnosticCode.ZigAstError.EnumFieldMissingName -> DiagnosticPresentation(
+			message = "Enum field is missing a name",
+			help = "Write an identifier for this enum field, for example `red` or `green = 2`.",
+		)
+
+		DiagnosticCode.ZigAstError.EnumFieldWithType -> DiagnosticPresentation(
+			message = "Enum field cannot have a type",
+			help = "Remove the type annotation, or use `union(enum)` for tagged fields.",
+		)
+
+		DiagnosticCode.ZigAstError.EnumFieldWithAlignment -> DiagnosticPresentation(
+			message = "Enum field cannot have an alignment",
+			help = "Remove the `align(...)` clause from this enum field.",
+		)
+
+		DiagnosticCode.ZigAstError.EnumFieldComptime -> DiagnosticPresentation(
+			message = "Enum field cannot be marked `comptime`",
+			help = "Remove `comptime` from this enum field.",
+		)
+
+		DiagnosticCode.ZigAstError.DuplicateNonExhaustiveEnumMarker -> DiagnosticPresentation(
+			message = "Duplicate non-exhaustive enum marker `_`",
+			help = "Keep a single `_` marker at the end of the enum.",
+		)
+
+		DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerValue -> DiagnosticPresentation(
+			message = "Non-exhaustive marker `_` cannot have a value",
+			help = "Remove the `=` value from `_`, or give this enum field a name.",
+		)
+
+		DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerNotLast -> DiagnosticPresentation(
+			message = "Non-exhaustive marker `_` is not last",
+			help = "Move `_` after all named enum fields.",
+		)
+
+		DiagnosticCode.ZigAstError.UnionFieldMissingName -> DiagnosticPresentation(
+			message = "Union field is missing a name",
+			help = "Give this union field a name, for example `int: i32`.",
+		)
+
+		DiagnosticCode.ZigAstError.UnionFieldComptime -> DiagnosticPresentation(
+			message = "Union field cannot be marked `comptime`",
+			help = "Remove `comptime` from this union field.",
+		)
+		// endregion
 	}
 
 	private fun describeToken(kind: TokenKind): String = when (kind) {
