@@ -31,6 +31,7 @@ internal object IdentifierScanner : Scanner {
 
 		// --- 7 characters ---
 		"anytype" to TokenKind.AnytypeKeyword,
+		"bitpack" to TokenKind.BitpackKeyword,
 		"noalias" to TokenKind.NoaliasKeyword,
 		"suspend" to TokenKind.SuspendKeyword,
 

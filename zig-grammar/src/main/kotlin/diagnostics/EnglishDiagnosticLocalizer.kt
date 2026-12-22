@@ -239,6 +239,7 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 		TokenKind.AnyframeKeyword -> "keyword `anyframe`"
 		TokenKind.AnytypeKeyword -> "keyword `anytype`"
 		TokenKind.AsmKeyword -> "keyword `asm`"
+		TokenKind.BitpackKeyword -> "keyword `bitpack`"
 		TokenKind.BreakKeyword -> "keyword `break`"
 		TokenKind.CallconvKeyword -> "keyword `callconv`"
 		TokenKind.CatchKeyword -> "keyword `catch`"

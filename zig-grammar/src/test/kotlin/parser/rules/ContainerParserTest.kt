@@ -428,6 +428,7 @@ class ContainerParserTest {
 				const Flags = packed struct(u32) {
 				    pub const all = 0;
 				};
+				const Bits = bitpack struct(u8) {};
 			""".trimIndent()
 			val stream = assertTree(
 				source = source,
@@ -473,6 +474,21 @@ class ContainerParserTest {
 					        LiteralExpression
 					          IntegerLiteral "0"
 					        Semicolon ";"
+					      RightBrace "}"
+					    Semicolon ";"
+					  VarDeclaration
+					    ConstKeyword "const"
+					    Identifier "Bits"
+					    Assign "="
+					    StructType
+					      BitpackKeyword "bitpack"
+					      StructKeyword "struct"
+					      BackingType
+					        LeftParen "("
+					        IdentifierExpression
+					          Identifier "u8"
+					        RightParen ")"
+					      LeftBrace "{"
 					      RightBrace "}"
 					    Semicolon ";"
 				""",

@@ -51,6 +51,7 @@ internal val CONTROL_FLOW_KEYWORDS: TokenSet = TokenSet.of(
 internal val CONTAINER_LAYOUT_KEYWORDS: TokenSet = TokenSet.of(
 	TokenKind.ExternKeyword,
 	TokenKind.PackedKeyword,
+	TokenKind.BitpackKeyword,
 )
 
 internal val CONTAINER_KEYWORDS: TokenSet = TokenSet.of(

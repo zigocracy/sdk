@@ -54,7 +54,7 @@ fun TokenKind.classifyToVisualGroup(): VisualGroup = when (this) {
 	ShlSaturateAssign -> VisualGroup.Operator
 
 	AddrspaceKeyword, AlignKeyword, AllowzeroKeyword, AndKeyword,
-	AnyframeKeyword, AnytypeKeyword, AsmKeyword, BreakKeyword,
+	AnyframeKeyword, AnytypeKeyword, AsmKeyword, BitpackKeyword, BreakKeyword,
 	CallconvKeyword, CatchKeyword, ComptimeKeyword, ConstKeyword,
 	ContinueKeyword, DeferKeyword, ElseKeyword, EnumKeyword,
 	ErrdeferKeyword, ErrorKeyword, ExportKeyword, ExternKeyword,

@@ -97,6 +97,7 @@ enum class TokenKind : SyntaxKind {
 	AnyframeKeyword,
 	AnytypeKeyword,
 	AsmKeyword,
+	BitpackKeyword,
 	BreakKeyword,
 	CallconvKeyword,
 	CatchKeyword,
