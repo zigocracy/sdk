@@ -23,7 +23,7 @@ internal class ZigocracyLanguageServer(
 
 	fun isServerShutdown(): Boolean = isShutdownInitiated.get()
 
-	companion object {
+	companion {
 		val TOKEN_TYPES = listOf(
 			SemanticTokenTypes.Function,
 			SemanticTokenTypes.Keyword,

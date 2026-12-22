@@ -138,8 +138,7 @@ class IdentifierScannerTest {
 	private fun scan(text: String): ScanResult.Matched =
 		runScanner(text, IdentifierScanner)
 
-	companion object {
-		@JvmStatic
+	companion {
 		fun keywordProvider(): Stream<Arguments> = Stream.of(
 			Arguments.of("fn", TokenKind.FnKeyword),
 			Arguments.of("if", TokenKind.IfKeyword),

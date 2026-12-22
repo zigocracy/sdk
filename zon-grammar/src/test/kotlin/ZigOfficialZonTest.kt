@@ -31,8 +31,7 @@ class ZigOfficialZonTest {
 		)
 	}
 
-	companion object {
-		@JvmStatic
+	companion {
 		fun zonTestFiles(): Stream<Path> {
 			val dir = Path.of(
 				System.getProperty("user.dir"),

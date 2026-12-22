@@ -572,11 +572,11 @@ private class DelimiterBalance {
 		}
 	}
 
-	private companion object {
+	companion {
 		// Tokens that cannot legally appear inside `(...)` or `[...]` when outside `{}` braces.
 		// `const`, `fn`, and `extern` are intentionally excluded because types such as `*const u8`,
 		// `fn () void`, and `extern struct` are valid inside parentheses.
-		val STRONG_BOUNDARIES: TokenSet = [
+		private val STRONG_BOUNDARIES: TokenSet = [
 			TokenKind.RightBrace,
 			TokenKind.Semicolon,
 			TokenKind.PubKeyword,

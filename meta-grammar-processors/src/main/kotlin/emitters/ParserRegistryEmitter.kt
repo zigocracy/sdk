@@ -21,9 +21,9 @@ public class ParserRegistryEmitter(
 
 	override val name: String = "ParserRegistry"
 
-	private companion object {
-		const val PACKAGE_NAME = "language.syntax"
-		const val OBJECT_NAME = "GeneratedParserRegistry"
+	companion {
+		private const val PACKAGE_NAME = "language.syntax"
+		private const val OBJECT_NAME = "GeneratedParserRegistry"
 	}
 
 	override fun emit(grammar: ResolvedGrammar) {

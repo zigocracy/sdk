@@ -96,8 +96,7 @@ class PunctuationScannerTest {
 	private fun scan(text: String): ScanResult.Matched =
 		runScanner(text, PunctuationScanner)
 
-	companion object {
-		@JvmStatic
+	companion {
 		fun representativePunctuationProvider(): List<Arguments> = listOf(
 			// 1-character
 			";" to TokenKind.Semicolon,

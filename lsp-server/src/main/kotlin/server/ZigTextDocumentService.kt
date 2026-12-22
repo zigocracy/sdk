@@ -126,7 +126,7 @@ internal class ZigTextDocumentService(
 		}
 	}
 
-	companion object {
+	companion {
 		private val zeroPosition = Position(0, 0)
 		private val zeroRange = Range(zeroPosition, zeroPosition)
 		private const val diagnosticSource = "zigocracy"

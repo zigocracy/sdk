@@ -11,7 +11,10 @@ kotlin {
 	jvmToolchain(25)
 
 	compilerOptions {
-		freeCompilerArgs.add("-Xcollection-literals")
+		freeCompilerArgs.addAll(
+			"-Xcollection-literals",
+			"-Xcompanion-blocks-and-extensions",
+		)
 	}
 }
 

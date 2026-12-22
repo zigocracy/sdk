@@ -55,7 +55,7 @@ internal class TokenSet private constructor(
 
 	override fun toString(): String = "TokenSet$bits"
 
-	companion object {
+	companion {
 		val EMPTY: TokenSet = TokenSet(EnumSet.noneOf(TokenKind::class.java))
 
 		/**

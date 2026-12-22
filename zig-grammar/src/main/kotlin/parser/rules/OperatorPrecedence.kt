@@ -37,22 +37,24 @@ internal enum class PrecedenceGroup(private val isChainable: Boolean) {
 	OrElse(isChainable = true),
 	Catch(isChainable = true);
 
-	private lateinit var looser: EnumSet<PrecedenceGroup>
-
 	/**
 	 * Returns how this enclosing operator group relates to an upcoming [right] operator group.
 	 */
 	fun relationTo(right: PrecedenceGroup): PrecedenceRelation = when {
 		this == right -> if (isChainable) PrecedenceRelation.BindLeft else PrecedenceRelation.Unchainable
-		right in looser -> PrecedenceRelation.BindLeft
-		this in right.looser -> PrecedenceRelation.BindRight
+		right in looserGroups[ordinal] -> PrecedenceRelation.BindLeft
+		this in looserGroups[right.ordinal] -> PrecedenceRelation.BindRight
 		else -> PrecedenceRelation.Ambiguous
 	}
 
-	companion object {
-		init {
-			for (group in entries) {
-				group.looser = EnumSet.noneOf(PrecedenceGroup::class.java)
+	companion {
+		private val looserGroups: Array<EnumSet<PrecedenceGroup>> = buildLooserGroups()
+
+		private fun buildLooserGroups(): Array<EnumSet<PrecedenceGroup>> {
+			val looser = Array(entries.size) { EnumSet.noneOf(PrecedenceGroup::class.java) }
+
+			fun PrecedenceGroup.bindsTighterThan(vararg groups: PrecedenceGroup) {
+				looser[ordinal].addAll(groups)
 			}
 
 			Multiply.bindsTighterThan(Addition)
@@ -67,15 +69,13 @@ internal enum class PrecedenceGroup(private val isChainable: Boolean) {
 			// Compute the transitive closure of the precedence DAG once at class load.
 			for (mid in entries) {
 				for (group in entries) {
-					if (mid in group.looser) {
-						group.looser.addAll(mid.looser)
+					if (mid in looser[group.ordinal]) {
+						looser[group.ordinal].addAll(looser[mid.ordinal])
 					}
 				}
 			}
-		}
 
-		private fun PrecedenceGroup.bindsTighterThan(vararg groups: PrecedenceGroup) {
-			looser.addAll(groups)
+			return looser
 		}
 
 		/**

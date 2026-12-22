@@ -5,4 +5,8 @@ plugins {
 kotlin {
 	jvmToolchain(25)
 	explicitApi()
+
+	compilerOptions {
+		freeCompilerArgs.add("-Xcompanion-blocks-and-extensions")
+	}
 }
