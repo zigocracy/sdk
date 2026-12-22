@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
 	api(project(":zig-grammar"))
+	implementation(libs.caffeine)
 
 	testImplementation(libs.junit.jupiter)
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
