@@ -160,10 +160,18 @@ class LiteralDecoderTest {
 			Triple("hex float with positive exponent", "0x1.fp3", BigDecimal("15.5")),
 			Triple("hex float without exponent", "0x1.8", BigDecimal("1.5")),
 			Triple("hex float with negative exponent", "0x1p-2", BigDecimal("0.25")),
+			Triple("hex float with trailing zero bits", "0x1.0p0", BigDecimal.ONE),
 			Triple("hex float zero", "0x0.0p0", BigDecimal.ZERO),
 		) { raw, expected ->
 			val decoded = LiteralDecoder.decodeFloat(raw)
 			assertEquals(0, expected.compareTo(decoded), "Expected $expected, got $decoded")
+		}
+
+		@Test
+		fun `decodes smallest f128 subnormal hex float without trailing zeros`() {
+			val decoded = LiteralDecoder.decodeFloat("0x1p-16494")
+			assertEquals(16494, decoded?.scale())
+			assertEquals(BigInteger.valueOf(5).pow(16494), decoded?.unscaledValue())
 		}
 
 		@TestFactory
@@ -179,6 +187,8 @@ class LiteralDecoderTest {
 			"octal float" to "0o7.7",
 			"hex float double dot" to "0x1.2.3p0",
 			"hex float missing exponent digits" to "0x1p",
+			"hex float exponent beyond limit" to "0x1p100001",
+			"hex float negative exponent beyond limit" to "0x1p-100001",
 			decode = LiteralDecoder::decodeFloat,
 		)
 	}

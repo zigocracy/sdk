@@ -152,17 +152,22 @@ internal object LiteralDecoder {
 		if (hexDigits.isEmpty() || !hexDigits.all(NumberBase.Hexadecimal::isValidDigit)) return null
 
 		val totalBinaryExp = binaryExp.toLong() - 4L * fracPart.length
-		if (abs(totalBinaryExp) > MAX_HEX_FLOAT_BINARY_EXPONENT) return null
-
 		val mantissa = BigInteger(hexDigits, 16)
 		if (mantissa == BigInteger.ZERO) return BigDecimal.ZERO
 
-		val shift = totalBinaryExp.toInt()
+		// Factor out trailing zero bits so the mantissa is odd; an odd integer times 5^k never ends
+		// in a decimal zero, avoiding BigDecimal.stripTrailingZeros() on large f128 exponents.
+		val trailingZeroBits = mantissa.lowestSetBit
+		val oddMantissa = mantissa.shiftRight(trailingZeroBits)
+		val adjustedBinaryExp = totalBinaryExp + trailingZeroBits
+		if (abs(adjustedBinaryExp) > MAX_HEX_FLOAT_BINARY_EXPONENT) return null
+
+		val shift = adjustedBinaryExp.toInt()
 		return if (shift >= 0) {
-			BigDecimal(mantissa.shiftLeft(shift))
+			BigDecimal(oddMantissa.shiftLeft(shift))
 		} else {
 			val negShift = -shift
-			BigDecimal(mantissa.multiply(BIG_FIVE.pow(negShift)), negShift).stripTrailingZeros()
+			BigDecimal(oddMantissa.multiply(BIG_FIVE.pow(negShift)), negShift)
 		}
 	}
 
