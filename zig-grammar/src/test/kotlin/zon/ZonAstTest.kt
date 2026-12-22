@@ -26,7 +26,7 @@ class ZonAstTest {
 
 		@TestFactory
 		fun `parses every official Zig ZON test file without diagnostics`() =
-			Files.list(Path.of("..", "zon-grammar", "src", "test", "resources", "zig-official-zon-test"))
+			Files.list(Path.of("src", "test", "resources", "zig-official-zon-test"))
 				.use { stream ->
 					stream
 						.filter { it.toString().endsWith(".zon") }

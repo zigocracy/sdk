@@ -27,8 +27,8 @@ class SourceFile private constructor(
 	}
 
 	companion {
-		fun load(path: Path): LoadResult {
-			if (path.extension != "zig") {
+		fun load(path: Path, allowedExtensions: Set<String>? = setOf("zig", "zon")): LoadResult {
+			if (allowedExtensions != null && path.extension !in allowedExtensions) {
 				return LoadResult.InvalidExtension(path, path.extension)
 			}
 

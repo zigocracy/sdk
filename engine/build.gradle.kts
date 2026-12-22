@@ -4,7 +4,6 @@ plugins {
 
 dependencies {
 	api(project(":zig-grammar"))
-	api(project(":zon-grammar"))
 
 	testImplementation(libs.junit.jupiter)
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")

@@ -17,7 +17,3 @@ include("lsp-server")
 include("engine")
 
 include("zig-grammar")
-include("zon-grammar")
-
-include("meta-grammar-annotations")
-include("meta-grammar-processors")
