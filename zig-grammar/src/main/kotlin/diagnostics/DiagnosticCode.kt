@@ -73,4 +73,26 @@ sealed interface DiagnosticCode {
 		@JvmRecord
 		data class CompoundDestructuringAssignment(val operator: TokenKind) : ParserError
 	}
+
+	/**
+	 * Diagnostics reported when a syntactically parsed expression violates ZON rules.
+	 */
+	public sealed interface ZonError : DiagnosticCode {
+		override val severity: DiagnosticSeverity get() = DiagnosticSeverity.Error
+
+		data object UnsupportedExpression : ZonError
+
+		data object NegativeZero : ZonError
+
+		data object NegativeNaN : ZonError
+
+		data object NullByteInIdentifier : ZonError
+
+		@JvmRecord
+		data class DuplicateField(val name: String) : ZonError
+
+		data object MixedContainerEntries : ZonError
+
+		data object InvalidUtf8String : ZonError
+	}
 }

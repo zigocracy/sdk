@@ -150,6 +150,40 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			help = "Use `=` for destructuring, or update each variable in a separate assignment.",
 		)
 		// endregion
+
+		// region ZonError
+		DiagnosticCode.ZonError.UnsupportedExpression -> DiagnosticPresentation(
+			message = "Expression is not allowed in ZON",
+			note = "ZON allows strings, characters, numbers, booleans, `null`, enum literals, structs, and tuples.",
+		)
+
+		DiagnosticCode.ZonError.NegativeZero -> DiagnosticPresentation(
+			message = "Negative zero integer `-0` is not allowed in ZON",
+			help = "Use `0` for integer zero, or `-0.0` for negative floating-point zero.",
+		)
+
+		DiagnosticCode.ZonError.NegativeNaN -> DiagnosticPresentation(
+			message = "Negative `nan` is not allowed in ZON",
+			help = "Use `nan` without a leading `-`.",
+		)
+
+		DiagnosticCode.ZonError.NullByteInIdentifier -> DiagnosticPresentation(
+			message = "Identifier cannot contain a null byte",
+		)
+
+		is DiagnosticCode.ZonError.DuplicateField -> DiagnosticPresentation(
+			message = "Duplicate field `.${code.name}` in ZON struct",
+		)
+
+		DiagnosticCode.ZonError.MixedContainerEntries -> DiagnosticPresentation(
+			message = "Cannot mix struct fields and tuple elements in `.{ ... }`",
+			help = "Use `.field = value` for every entry in a struct, or omit field names for a tuple.",
+		)
+
+		DiagnosticCode.ZonError.InvalidUtf8String -> DiagnosticPresentation(
+			message = "String literal is not valid UTF-8",
+		)
+		// endregion
 	}
 
 	private fun describeToken(kind: TokenKind): String = when (kind) {
