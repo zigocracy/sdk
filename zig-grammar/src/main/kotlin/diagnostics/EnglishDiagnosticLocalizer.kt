@@ -280,6 +280,11 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			message = "Union field cannot be marked `comptime`",
 			help = "Remove `comptime` from this union field.",
 		)
+
+		DiagnosticCode.ZigAstError.MixedInitializerEntries -> DiagnosticPresentation(
+			message = "Initializer mixes named fields and positional elements",
+			help = "Use either `.field = value` entries or positional values throughout the initializer.",
+		)
 		// endregion
 	}
 

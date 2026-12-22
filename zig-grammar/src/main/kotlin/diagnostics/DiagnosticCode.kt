@@ -140,5 +140,7 @@ sealed interface DiagnosticCode {
 		data object UnionFieldMissingName : ZigAstError
 
 		data object UnionFieldComptime : ZigAstError
+
+		data object MixedInitializerEntries : ZigAstError
 	}
 }

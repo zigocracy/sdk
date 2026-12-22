@@ -435,6 +435,7 @@ internal class ZigAstBuilder(
 		NodeKind.SliceExpression -> convertSlice(ref)
 		NodeKind.CallExpression -> convertCall(ref)
 		NodeKind.BuiltinCallExpression -> convertBuiltinCall(ref)
+		NodeKind.InitializerExpression -> convertInitializer(ref)
 		NodeKind.Block -> convertBlock(ref)
 		NodeKind.PlaceholderExpression -> ZigExpression.Error(ref.start, ref.width)
 		else -> ZigExpression.Error(ref.start, ref.width)
@@ -631,6 +632,56 @@ internal class ZigAstBuilder(
 			}
 		}
 		return arguments
+	}
+
+	private fun convertInitializer(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val type = if (cursor.eat(TokenKind.Dot)) {
+			null
+		} else {
+			cursor.takeNode()?.let(::convertExpression)
+		}
+		cursor.eat(TokenKind.LeftBrace)
+
+		val entries = mutableListOf<ZigInitializerEntry>()
+		var hasField = false
+		var hasPositional = false
+		var reportedMixed = false
+
+		while (cursor.hasNext) {
+			val child = cursor.takeNode()
+			if (child == null) {
+				cursor.next()
+				continue
+			}
+
+			if (index.nodeKind(child) == NodeKind.FieldInitializer) {
+				entries.add(convertFieldInitializer(child))
+				hasField = true
+				if (hasPositional && !reportedMixed) {
+					report(DiagnosticCode.ZigAstError.MixedInitializerEntries, child.start, child.width)
+					reportedMixed = true
+				}
+			} else {
+				entries.add(ZigInitializerEntry.Positional(convertExpression(child)))
+				hasPositional = true
+				if (hasField && !reportedMixed) {
+					report(DiagnosticCode.ZigAstError.MixedInitializerEntries, child.start, child.width)
+					reportedMixed = true
+				}
+			}
+		}
+
+		return ZigExpression.Initializer(type, entries, ref.start, ref.width)
+	}
+
+	private fun convertFieldInitializer(ref: SyntaxRef): ZigInitializerEntry.Field {
+		val cursor = index.significantChildrenOf(ref)
+		cursor.eat(TokenKind.Dot)
+		val name = cursor.takeToken(TokenKind.Identifier)?.let(::decodeName)
+		cursor.eat(TokenKind.Assign)
+		val value = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		return ZigInitializerEntry.Field(name, value, ref.start, ref.width)
 	}
 
 	private fun convertLiteral(ref: SyntaxRef): ZigExpression {

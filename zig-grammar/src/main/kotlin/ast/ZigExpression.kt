@@ -130,6 +130,19 @@ sealed interface ZigExpression : ZigNode {
 		override val width: CodeUnits,
 	) : ZigExpression
 
+	/**
+	 * A struct, union, array, or tuple initializer (`T{ ... }` or anonymous `.{ ... }`).
+	 *
+	 * [type] is `null` for anonymous `.{ ... }` initializers.
+	 */
+	@JvmRecord
+	data class Initializer(
+		val type: ZigExpression?,
+		val entries: List<ZigInitializerEntry>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
 	@JvmRecord
 	data class Error(
 		override val startOffset: CodeUnits,
@@ -147,3 +160,25 @@ data class ZigBlock(
 	override val startOffset: CodeUnits,
 	override val width: CodeUnits,
 ) : ZigExpression
+
+/**
+ * An entry inside [ZigExpression.Initializer]: either a named field (`.x = 1`) or a positional
+ * element (`1`).
+ */
+sealed interface ZigInitializerEntry : ZigNode {
+	@JvmRecord
+	data class Field(
+		val name: ZigName?,
+		val value: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigInitializerEntry
+
+	@JvmRecord
+	data class Positional(
+		val value: ZigExpression,
+	) : ZigInitializerEntry {
+		override val startOffset: CodeUnits get() = value.startOffset
+		override val width: CodeUnits get() = value.width
+	}
+}
