@@ -68,9 +68,9 @@ internal object CharScanner : Scanner {
 					}
 				}
 
-				// 5. Standard body character data
+				// 5. Standard body character data (count a UTF-16 surrogate pair as one Unicode code point)
 				else -> {
-					width++
+					width += if (c.isHighSurrogate() && reader.peekChar(width + 1)?.isLowSurrogate() == true) 2 else 1
 					charCount++
 					if (charCount > 1) isOverlong = true
 				}
