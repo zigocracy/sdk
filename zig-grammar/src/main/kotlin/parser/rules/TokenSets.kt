@@ -92,6 +92,7 @@ internal val TYPE_START: TokenSet = CONTAINER_FIELD_START + TokenSet.of(
 internal val EXPRESSION_START: TokenSet = TYPE_START + PREFIX_EXPR_OPS + JUMP_KEYWORDS + TokenSet.of(
 	TokenKind.LeftBrace,
 	TokenKind.NosuspendKeyword,
+	TokenKind.AsmKeyword,
 )
 
 internal val PARAM_START: TokenSet = TokenSet.of(

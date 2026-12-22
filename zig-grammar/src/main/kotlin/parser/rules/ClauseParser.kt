@@ -165,6 +165,14 @@ internal fun ParserState.inBraces(block: () -> Unit) {
 }
 
 /**
+ * Parses [block] inside `[...]`, emitting synthetic `[` and `]` without running [block] if the
+ * opening bracket is missing.
+ */
+internal fun ParserState.inBrackets(block: () -> Unit) {
+	delimited(TokenKind.LeftBracket, TokenKind.RightBracket, block)
+}
+
+/**
  * Consumes a separating `,` in a comma-separated list, or inserts a synthetic `,` when another
  * element in [elementStart] immediately follows without a separator.
  */

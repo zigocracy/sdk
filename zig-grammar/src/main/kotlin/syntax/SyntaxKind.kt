@@ -219,6 +219,7 @@ enum class NodeKind : SyntaxKind {
 	WhileExpression,
 	ForExpression,
 	SwitchExpression,
+	AsmExpression,
 	PlaceholderExpression,
 	// endregion
 
@@ -249,6 +250,9 @@ enum class NodeKind : SyntaxKind {
 	BackingType,
 	UnionTag,
 	ContainerField,
+	AsmOutput,
+	AsmInput,
+	AsmClobbers,
 	ArgumentList,
 	ParameterList,
 	Parameter,

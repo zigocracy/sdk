@@ -127,6 +127,7 @@ private fun ParserState.parsePrimaryExpression(allowInitializer: Boolean) {
 		TokenKind.ResumeKeyword -> parseKeywordPrefixExpression(NodeKind.ResumeExpression)
 		TokenKind.ComptimeKeyword -> parseKeywordPrefixExpression(NodeKind.ComptimeExpression)
 		TokenKind.NosuspendKeyword -> parseKeywordPrefixExpression(NodeKind.NosuspendExpression)
+		TokenKind.AsmKeyword -> parseAsmExpression()
 
 		else -> parseTypeOrInitializer(allowInitializer)
 	}
