@@ -7,11 +7,39 @@ import java.util.HexFormat
 import kotlin.math.abs
 import kotlin.text.unicode.CodePoint
 
+internal sealed interface StringDecodeResult {
+	@JvmInline
+	value class Ok(val text: String) : StringDecodeResult
+
+	data object InvalidUtf8 : StringDecodeResult
+
+	data object Malformed : StringDecodeResult
+}
+
+internal sealed interface QuotedIdentifierResult {
+	@JvmInline
+	value class Ok(val text: String) : QuotedIdentifierResult
+
+	data object NullByte : QuotedIdentifierResult
+
+	data object InvalidUtf8 : QuotedIdentifierResult
+
+	data object Malformed : QuotedIdentifierResult
+}
+
+internal sealed interface FloatDecodeResult {
+	@JvmInline
+	value class Ok(val value: BigDecimal) : FloatDecodeResult
+
+	data object ExponentOutOfRange : FloatDecodeResult
+
+	data object Malformed : FloatDecodeResult
+}
+
 /**
- * Decodes raw Zig and ZON literal token text into Kotlin/JVM values.
+ * Decodes raw Zig and ZON literal tokens into JVM values.
  *
- * Returns `null` when the raw token is syntactically malformed, leaving syntax error reporting to
- * the lexer.
+ * Syntax errors on malformed tokens are left to the lexer.
  */
 internal object LiteralDecoder {
 
@@ -44,26 +72,36 @@ internal object LiteralDecoder {
 	}
 
 	/**
-	 * Decodes a single-line string literal (`"..."`) as a UTF-8 [String], or returns `null` if the
-	 * literal is malformed or contains invalid UTF-8 byte escapes.
+	 * Decodes a single-line string literal (`"..."`) as a UTF-8 string.
 	 */
-	fun decodeString(raw: String): String? {
-		if ('\\' !in raw) return stripQuotes(raw, '"')
+	fun decodeString(raw: String): StringDecodeResult {
+		if ('\\' !in raw) {
+			val stripped = stripQuotes(raw, '"') ?: return StringDecodeResult.Malformed
+			return StringDecodeResult.Ok(stripped)
+		}
 
-		val bytes = decodeStringBytes(raw) ?: return null
+		val bytes = decodeStringBytes(raw) ?: return StringDecodeResult.Malformed
 		return try {
-			bytes.decodeToString(throwOnInvalidSequence = true)
+			StringDecodeResult.Ok(bytes.decodeToString(throwOnInvalidSequence = true))
 		} catch (_: CharacterCodingException) {
-			null
+			StringDecodeResult.InvalidUtf8
 		}
 	}
 
 	/**
-	 * Decodes a quoted identifier (`@"..."`) as a UTF-8 [String].
+	 * Decodes a quoted identifier (`@"..."`) into a UTF-8 name.
+	 *
+	 * Null bytes and invalid UTF-8 are reported as distinct outcomes so AST builders can emit
+	 * targeted diagnostics.
 	 */
-	fun decodeQuotedIdentifier(raw: String): String? {
-		if (!raw.startsWith("@\"")) return null
-		return decodeString(raw.drop(1))
+	fun decodeQuotedIdentifier(raw: String): QuotedIdentifierResult {
+		if (!raw.startsWith("@\"")) return QuotedIdentifierResult.Malformed
+		return when (val decoded = decodeString(raw.drop(1))) {
+			is StringDecodeResult.Ok ->
+				if ('\u0000' in decoded.text) QuotedIdentifierResult.NullByte else QuotedIdentifierResult.Ok(decoded.text)
+			StringDecodeResult.InvalidUtf8 -> QuotedIdentifierResult.InvalidUtf8
+			StringDecodeResult.Malformed -> QuotedIdentifierResult.Malformed
+		}
 	}
 
 	/**
@@ -118,57 +156,82 @@ internal object LiteralDecoder {
 	}
 
 	/**
-	 * Decodes a Zig decimal or hexadecimal float literal (`3.14`, `1e-5`, `0x1.fp3`, `0x1.f`) into
-	 * an exact [BigDecimal], preserving `comptime_float` (`f128`) precision.
+	 * Decodes a decimal or hexadecimal float literal (`3.14`, `1e-5`, `0x1.fp3`, `0x1.f`) into an
+	 * exact [BigDecimal], preserving `comptime_float` (`f128`) precision.
 	 */
-	fun decodeFloat(raw: String): BigDecimal? {
+	fun decodeFloat(raw: String): FloatDecodeResult {
 		val clean = raw.replace("_", "")
-		if (clean.isEmpty() || !clean.first().isDigit()) return null
+		if (clean.isEmpty() || !clean.first().isDigit()) return FloatDecodeResult.Malformed
 
 		val base = NumberBase.fromPrefix(clean)
 		return when (base) {
-			NumberBase.Decimal -> try {
-				BigDecimal(clean)
-			} catch (_: NumberFormatException) {
-				null
-			}
-
+			NumberBase.Decimal -> decodeDecimalFloat(clean)
 			NumberBase.Hexadecimal -> decodeHexFloat(clean.removePrefix(base.prefix))
-			NumberBase.Binary, NumberBase.Octal -> null
+			NumberBase.Binary, NumberBase.Octal -> FloatDecodeResult.Malformed
 		}
 	}
 
-	private fun decodeHexFloat(body: String): BigDecimal? {
+	private fun decodeDecimalFloat(clean: String): FloatDecodeResult = try {
+		FloatDecodeResult.Ok(BigDecimal(clean))
+	} catch (_: NumberFormatException) {
+		val expIndex = clean.indexOfFirst { it == 'e' || it == 'E' }
+		if (expIndex != -1 && isValidExponentOverflow(clean.substring(expIndex + 1))) {
+			FloatDecodeResult.ExponentOutOfRange
+		} else {
+			FloatDecodeResult.Malformed
+		}
+	}
+
+	private fun decodeHexFloat(body: String): FloatDecodeResult {
 		val expIndex = body.indexOfFirst(NumberBase.Hexadecimal::isExponentMarker)
 		val mantissaPart = if (expIndex == -1) body else body.substring(0, expIndex)
-		val binaryExp = if (expIndex == -1) 0 else body.substring(expIndex + 1).toIntOrNull() ?: return null
+		val binaryExp = if (expIndex == -1) {
+			0
+		} else {
+			val expText = body.substring(expIndex + 1)
+			expText.toIntOrNull() ?: return if (isValidExponentOverflow(expText)) {
+				FloatDecodeResult.ExponentOutOfRange
+			} else {
+				FloatDecodeResult.Malformed
+			}
+		}
 
 		val dotParts = mantissaPart.split('.')
-		if (dotParts.size > 2) return null
+		if (dotParts.size > 2) return FloatDecodeResult.Malformed
 
 		val intPart = dotParts[0]
 		val fracPart = dotParts.getOrElse(1) { "" }
 		val hexDigits = intPart + fracPart
-		if (hexDigits.isEmpty() || !hexDigits.all(NumberBase.Hexadecimal::isValidDigit)) return null
+		if (hexDigits.isEmpty() || !hexDigits.all(NumberBase.Hexadecimal::isValidDigit)) {
+			return FloatDecodeResult.Malformed
+		}
 
 		val totalBinaryExp = binaryExp.toLong() - 4L * fracPart.length
 		val mantissa = BigInteger(hexDigits, 16)
-		if (mantissa == BigInteger.ZERO) return BigDecimal.ZERO
+		if (mantissa == BigInteger.ZERO) return FloatDecodeResult.Ok(BigDecimal.ZERO)
 
 		// Factor out trailing zero bits so the mantissa is odd; an odd integer times 5^k never ends
 		// in a decimal zero, avoiding BigDecimal.stripTrailingZeros() on large f128 exponents.
 		val trailingZeroBits = mantissa.lowestSetBit
 		val oddMantissa = mantissa.shiftRight(trailingZeroBits)
 		val adjustedBinaryExp = totalBinaryExp + trailingZeroBits
-		if (abs(adjustedBinaryExp) > MAX_HEX_FLOAT_BINARY_EXPONENT) return null
+		if (abs(adjustedBinaryExp) > MAX_HEX_FLOAT_BINARY_EXPONENT) {
+			return FloatDecodeResult.ExponentOutOfRange
+		}
 
 		val shift = adjustedBinaryExp.toInt()
-		return if (shift >= 0) {
+		val value = if (shift >= 0) {
 			BigDecimal(oddMantissa.shiftLeft(shift))
 		} else {
 			val negShift = -shift
 			BigDecimal(oddMantissa.multiply(BIG_FIVE.pow(negShift)), negShift)
 		}
+		return FloatDecodeResult.Ok(value)
+	}
+
+	private fun isValidExponentOverflow(expText: String): Boolean {
+		val digits = expText.removePrefix("+").removePrefix("-")
+		return digits.isNotEmpty() && digits.all { it in '0'..'9' }
 	}
 
 	// endregion

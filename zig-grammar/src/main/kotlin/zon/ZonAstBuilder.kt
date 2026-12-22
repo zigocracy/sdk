@@ -2,7 +2,10 @@ package com.zigocracy.sdk.zig.zon
 
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
+import com.zigocracy.sdk.zig.literals.FloatDecodeResult
 import com.zigocracy.sdk.zig.literals.LiteralDecoder
+import com.zigocracy.sdk.zig.literals.QuotedIdentifierResult
+import com.zigocracy.sdk.zig.literals.StringDecodeResult
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxRef
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
@@ -90,27 +93,24 @@ private class ZonAstBuilder(
 				ZonInteger(value, ref.start, ref.width)
 			}
 
-			TokenKind.FloatLiteral -> {
-				val value = LiteralDecoder.decodeFloat(first.text()) ?: return ZonError(ref.start, ref.width)
-				ZonFloat.Finite(value, ref.start, ref.width)
+			TokenKind.FloatLiteral -> when (val decoded = LiteralDecoder.decodeFloat(first.text())) {
+				is FloatDecodeResult.Ok -> ZonFloat.Finite(decoded.value, ref.start, ref.width)
+				FloatDecodeResult.ExponentOutOfRange, FloatDecodeResult.Malformed -> ZonError(ref.start, ref.width)
 			}
 
 			else -> unsupported(ref)
 		}
 	}
 
-	private fun convertStringToken(token: SyntaxRef, node: SyntaxRef): ZonValue {
-		val raw = token.text()
-		val decoded = LiteralDecoder.decodeString(raw)
-		if (decoded != null) {
-			return ZonString(decoded, node.start, node.width)
+	private fun convertStringToken(token: SyntaxRef, node: SyntaxRef): ZonValue =
+		when (val decoded = LiteralDecoder.decodeString(token.text())) {
+			is StringDecodeResult.Ok -> ZonString(decoded.text, node.start, node.width)
+			StringDecodeResult.InvalidUtf8 -> {
+				report(DiagnosticCode.ZonError.InvalidUtf8String, node.start, node.width)
+				ZonError(node.start, node.width)
+			}
+			StringDecodeResult.Malformed -> ZonError(node.start, node.width)
 		}
-		// Only report InvalidUtf8String when the literal itself was lexically valid (raw bytes decoded).
-		if (LiteralDecoder.decodeStringBytes(raw) != null) {
-			report(DiagnosticCode.ZonError.InvalidUtf8String, node.start, node.width)
-		}
-		return ZonError(node.start, node.width)
-	}
 
 	private fun convertUnary(ref: SyntaxRef): ZonValue {
 		val cursor = index.significantChildrenOf(ref)
@@ -149,10 +149,9 @@ private class ZonAstBuilder(
 				ZonInteger(value.negate(), unaryRef.start, unaryRef.width)
 			}
 
-			TokenKind.FloatLiteral -> {
-				val value = LiteralDecoder.decodeFloat(token.text())
-					?: return ZonError(unaryRef.start, unaryRef.width)
-				ZonFloat.Finite(value.negate(), unaryRef.start, unaryRef.width)
+			TokenKind.FloatLiteral -> when (val decoded = LiteralDecoder.decodeFloat(token.text())) {
+				is FloatDecodeResult.Ok -> ZonFloat.Finite(decoded.value.negate(), unaryRef.start, unaryRef.width)
+				FloatDecodeResult.ExponentOutOfRange, FloatDecodeResult.Malformed -> ZonError(unaryRef.start, unaryRef.width)
 			}
 
 			else -> unsupported(unaryRef)
@@ -228,12 +227,14 @@ private class ZonAstBuilder(
 		val raw = token.text()
 		if (!raw.startsWith("@\"")) return raw
 
-		val decoded = LiteralDecoder.decodeQuotedIdentifier(raw) ?: return null
-		if ('\u0000' in decoded) {
-			report(DiagnosticCode.ZonError.NullByteInIdentifier, token.start, token.width)
-			return null
+		return when (val decoded = LiteralDecoder.decodeQuotedIdentifier(raw)) {
+			is QuotedIdentifierResult.Ok -> decoded.text
+			QuotedIdentifierResult.NullByte -> {
+				report(DiagnosticCode.ZonError.NullByteInIdentifier, token.start, token.width)
+				null
+			}
+			QuotedIdentifierResult.InvalidUtf8, QuotedIdentifierResult.Malformed -> null
 		}
-		return decoded
 	}
 
 	private fun significantNodesOf(node: SyntaxRef): List<SyntaxRef> {
