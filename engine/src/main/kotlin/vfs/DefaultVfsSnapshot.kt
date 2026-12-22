@@ -1,0 +1,44 @@
+package com.zigocracy.sdk.engine.vfs
+
+import java.util.concurrent.ConcurrentHashMap
+
+internal class DefaultVfsSnapshot(
+	private val interner: PathInterner,
+	private val frozenState: VfsState,
+	private val fileSystem: FileSystem,
+	private val onLazyDiskRead: (FileId, VfsReadResult) -> Unit,
+) : VfsSnapshot {
+	private val memoizedReads = ConcurrentHashMap<Int, VfsReadResult>()
+
+	override val revision: VfsRevision get() = frozenState.revision
+
+	override fun lastChangedAt(durability: Durability): VfsRevision =
+		frozenState.lastChangedAt(durability)
+
+	override fun pathOf(id: FileId): VfsPath? = interner.pathOf(id)
+
+	override fun resolveRelative(anchor: FileId, relativePath: String): FileId? {
+		val anchorPath = interner.pathOf(anchor) ?: return null
+		val parentDir = anchorPath.parent() ?: return null
+		val resolved = parentDir.resolve(relativePath) ?: return null
+		return interner.intern(resolved)
+	}
+
+	override fun read(id: FileId): VfsReadResult {
+		frozenState.overlays.get(id.raw)?.let { return VfsReadResult.Found(it) }
+		memoizedReads[id.raw]?.let { return it }
+		frozenState.diskCache.get(id.raw)?.let { return it }
+
+		val path = interner.pathOf(id) ?: return VfsReadResult.NotFound
+		val loaded = when (path) {
+			is VfsPath.Virtual -> VfsReadResult.NotFound
+			is VfsPath.System -> fileSystem.read(path)
+		}
+
+		val winner = memoizedReads.putIfAbsent(id.raw, loaded) ?: loaded
+		if (path is VfsPath.System && winner === loaded) {
+			onLazyDiskRead(id, loaded)
+		}
+		return winner
+	}
+}
