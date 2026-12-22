@@ -79,30 +79,45 @@ internal class ZigAstBuilder(
 	private fun convertVarDeclaration(ref: SyntaxRef): ZigVarDeclaration {
 		val docs = mutableListOf<String>()
 		val modifiers = mutableListOf<ZigModifier>()
-		var isConst = true
-		var name: ZigName? = null
-		var type: ZigExpression? = null
-		var alignment: ZigAlignment? = null
-		var addrSpace: ZigExpression? = null
-		var linkSection: ZigExpression? = null
-		var initializer: ZigExpression? = null
-
 		val cursor = index.significantChildrenOf(ref)
+
 		while (cursor.peekToken() == TokenKind.DocComment) {
 			docs.add(stripDocComment(cursor.next()!!, "///"))
 		}
 		collectModifiers(cursor, modifiers)
-
-		when {
-			cursor.eat(TokenKind.ConstKeyword) -> isConst = true
-			cursor.eat(TokenKind.VarKeyword) -> isConst = false
-		}
-		name = cursor.takeToken(TokenKind.Identifier)?.let(::decodeName)
-
-		if (cursor.eat(TokenKind.Colon)) {
-			type = cursor.takeNode()?.let(::convertExpression)
+		val header = readVarHeader(cursor)
+		val initializer = if (cursor.eat(TokenKind.Assign)) {
+			cursor.takeNode()?.let(::convertExpression)
+		} else {
+			null
 		}
 
+		return ZigVarDeclaration(
+			docComments = docs,
+			modifiers = modifiers,
+			header = header,
+			initializer = initializer,
+			startOffset = ref.start,
+			width = ref.width,
+		)
+	}
+
+	private fun readVarHeader(cursor: SyntaxChildCursor): ZigVarHeader {
+		val isConst = when {
+			cursor.eat(TokenKind.ConstKeyword) -> true
+			cursor.eat(TokenKind.VarKeyword) -> false
+			else -> true
+		}
+		val name = cursor.takeToken(TokenKind.Identifier)?.let(::decodeName)
+		val type = if (cursor.eat(TokenKind.Colon)) {
+			cursor.takeNode()?.let(::convertExpression)
+		} else {
+			null
+		}
+
+		var alignment: ZigAlignment? = null
+		var addrSpace: ZigExpression? = null
+		var linkSection: ZigExpression? = null
 		while (cursor.hasNext) {
 			when (cursor.peekNode()) {
 				NodeKind.Alignment -> alignment = convertAlignment(cursor.next()!!)
@@ -112,24 +127,13 @@ internal class ZigAstBuilder(
 			}
 		}
 
-		if (cursor.eat(TokenKind.Assign)) {
-			initializer = cursor.takeNode()?.let(::convertExpression)
-		}
-
-		return ZigVarDeclaration(
-			docComments = docs,
-			modifiers = modifiers,
-			header = ZigVarHeader(
-				isConst = isConst,
-				name = name,
-				type = type,
-				alignment = alignment,
-				addrSpace = addrSpace,
-				linkSection = linkSection,
-			),
-			initializer = initializer,
-			startOffset = ref.start,
-			width = ref.width,
+		return ZigVarHeader(
+			isConst = isConst,
+			name = name,
+			type = type,
+			alignment = alignment,
+			addrSpace = addrSpace,
+			linkSection = linkSection,
 		)
 	}
 
@@ -436,6 +440,8 @@ internal class ZigAstBuilder(
 		NodeKind.CallExpression -> convertCall(ref)
 		NodeKind.BuiltinCallExpression -> convertBuiltinCall(ref)
 		NodeKind.InitializerExpression -> convertInitializer(ref)
+		NodeKind.Assignment -> convertAssignment(ref)
+		NodeKind.DestructuringAssignment -> convertDestructuringAssignment(ref)
 		NodeKind.Block -> convertBlock(ref)
 		NodeKind.PlaceholderExpression -> ZigExpression.Error(ref.start, ref.width)
 		else -> ZigExpression.Error(ref.start, ref.width)
@@ -682,6 +688,69 @@ internal class ZigAstBuilder(
 		cursor.eat(TokenKind.Assign)
 		val value = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
 		return ZigInitializerEntry.Field(name, value, ref.start, ref.width)
+	}
+
+	private fun convertAssignment(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val target = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.start, 0)
+		val opToken = cursor.next() ?: return ZigExpression.Error(ref.start, ref.width)
+		val value = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+
+		val tokenKind = index.tokenKind(opToken)
+		if (tokenKind == TokenKind.Assign) {
+			return ZigExpression.Assignment(target, value, ref.start, ref.width)
+		}
+		val operator = mapCompoundAssignmentOperator(tokenKind)
+			?: return ZigExpression.Error(ref.start, ref.width)
+		return ZigExpression.CompoundAssignment(target, operator, value, ref.start, ref.width)
+	}
+
+	private fun convertDestructuringAssignment(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val targets = mutableListOf<ZigDestructuringTarget>()
+
+		while (cursor.hasNext) {
+			val tokenKind = cursor.peekToken()
+			if (tokenKind == TokenKind.Assign || mapCompoundAssignmentOperator(tokenKind) != null) {
+				cursor.next()
+				break
+			}
+			val child = cursor.takeNode()
+			if (child == null) {
+				cursor.next()
+				continue
+			}
+			if (index.nodeKind(child) == NodeKind.VarBinding) {
+				val header = readVarHeader(index.significantChildrenOf(child))
+				targets.add(ZigDestructuringTarget.VarBinding(header, child.start, child.width))
+			} else {
+				targets.add(ZigDestructuringTarget.Expression(convertExpression(child)))
+			}
+		}
+
+		val value = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		return ZigExpression.DestructuringAssignment(targets, value, ref.start, ref.width)
+	}
+
+	private fun mapCompoundAssignmentOperator(kind: TokenKind?): ZigCompoundAssignmentOperator? = when (kind) {
+		TokenKind.PlusAssign -> ZigCompoundAssignmentOperator.Plus
+		TokenKind.MinusAssign -> ZigCompoundAssignmentOperator.Minus
+		TokenKind.AsteriskAssign -> ZigCompoundAssignmentOperator.Asterisk
+		TokenKind.SlashAssign -> ZigCompoundAssignmentOperator.Slash
+		TokenKind.PercentAssign -> ZigCompoundAssignmentOperator.Percent
+		TokenKind.PlusWrapAssign -> ZigCompoundAssignmentOperator.PlusWrap
+		TokenKind.MinusWrapAssign -> ZigCompoundAssignmentOperator.MinusWrap
+		TokenKind.AsteriskWrapAssign -> ZigCompoundAssignmentOperator.AsteriskWrap
+		TokenKind.PlusSaturateAssign -> ZigCompoundAssignmentOperator.PlusSaturate
+		TokenKind.MinusSaturateAssign -> ZigCompoundAssignmentOperator.MinusSaturate
+		TokenKind.AsteriskSaturateAssign -> ZigCompoundAssignmentOperator.AsteriskSaturate
+		TokenKind.BitwiseAndAssign -> ZigCompoundAssignmentOperator.BitwiseAnd
+		TokenKind.BitwiseOrAssign -> ZigCompoundAssignmentOperator.BitwiseOr
+		TokenKind.BitwiseXorAssign -> ZigCompoundAssignmentOperator.BitwiseXor
+		TokenKind.ShlAssign -> ZigCompoundAssignmentOperator.Shl
+		TokenKind.ShrAssign -> ZigCompoundAssignmentOperator.Shr
+		TokenKind.ShlSaturateAssign -> ZigCompoundAssignmentOperator.ShlSaturate
+		else -> null
 	}
 
 	private fun convertLiteral(ref: SyntaxRef): ZigExpression {

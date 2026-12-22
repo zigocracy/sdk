@@ -144,6 +144,31 @@ sealed interface ZigExpression : ZigNode {
 	) : ZigExpression
 
 	@JvmRecord
+	data class Assignment(
+		val target: ZigExpression,
+		val value: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
+	data class CompoundAssignment(
+		val target: ZigExpression,
+		val operator: ZigCompoundAssignmentOperator,
+		val value: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
+	data class DestructuringAssignment(
+		val targets: List<ZigDestructuringTarget>,
+		val value: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
 	data class Error(
 		override val startOffset: CodeUnits,
 		override val width: CodeUnits,
@@ -180,5 +205,26 @@ sealed interface ZigInitializerEntry : ZigNode {
 	) : ZigInitializerEntry {
 		override val startOffset: CodeUnits get() = value.startOffset
 		override val width: CodeUnits get() = value.width
+	}
+}
+
+/**
+ * A target on the left-hand side of [ZigExpression.DestructuringAssignment]: either a fresh
+ * `const`/`var` binding or an existing assignable expression (including `_`).
+ */
+sealed interface ZigDestructuringTarget : ZigNode {
+	@JvmRecord
+	data class VarBinding(
+		val header: ZigVarHeader,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigDestructuringTarget
+
+	@JvmRecord
+	data class Expression(
+		val expression: ZigExpression,
+	) : ZigDestructuringTarget {
+		override val startOffset: CodeUnits get() = expression.startOffset
+		override val width: CodeUnits get() = expression.width
 	}
 }

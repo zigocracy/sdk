@@ -70,3 +70,31 @@ enum class ZigPostfixOperator {
 	Dereference,    // .*
 	OptionalUnwrap, // .?
 }
+
+/**
+ * Compound assignment operator in [ZigExpression.CompoundAssignment].
+ */
+enum class ZigCompoundAssignmentOperator {
+	// region Arithmetic
+	Plus,             // +=
+	Minus,            // -=
+	Asterisk,         // *=
+	Slash,            // /=
+	Percent,          // %=
+	PlusWrap,         // +%=
+	MinusWrap,        // -%=
+	AsteriskWrap,     // *%=
+	PlusSaturate,     // +|=
+	MinusSaturate,    // -|=
+	AsteriskSaturate, // *|=
+	// endregion
+
+	// region Bitwise & Shifts
+	BitwiseAnd,  // &=
+	BitwiseOr,   // |=
+	BitwiseXor,  // ^=
+	Shl,         // <<=
+	Shr,         // >>=
+	ShlSaturate, // <<|=
+	// endregion
+}
