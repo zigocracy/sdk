@@ -15,12 +15,12 @@ import com.zigocracy.sdk.cli.diagnostics.GnuDiagnosticsFormatter
 import com.zigocracy.sdk.cli.diagnostics.RichDiagnosticsFormatter
 import com.zigocracy.sdk.cli.syntax_highlight.DarkSyntaxHighlightTheme
 import com.zigocracy.sdk.cli.syntax_highlight.LightSyntaxHighlightTheme
-import com.zigocracy.sdk.zig.parser.Parser
-import com.zigocracy.sdk.zig.syntax.SyntaxStream
-import com.zigocracy.sdk.zig.text.LoadResult
-import com.zigocracy.sdk.zig.text.SourceFile
-import com.zigocracy.sdk.zig.text.impl.SourceFileTextStream
-import com.zigocracy.sdk.zig.zon.toZonAst
+import com.zigocracy.sdk.engine.parse.ParseMode
+import com.zigocracy.sdk.engine.parse.ParseResult
+import com.zigocracy.sdk.engine.parse.ParsedFile
+import com.zigocracy.sdk.engine.vfs.DefaultVfs
+import com.zigocracy.sdk.engine.vfs.OsFileSystem
+import com.zigocracy.sdk.engine.vfs.VfsPath
 import java.nio.file.Path
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
@@ -123,41 +123,57 @@ internal class CheckSyntaxCommand : CliktCommand(name = "check-syntax") {
 		}
 
 		val allowedExtensions = if (lang == LangMode.Auto) setOf("zig", "zon") else null
+		val vfs = DefaultVfs(OsFileSystem())
+		val snapshot = vfs.createSnapshot()
 		var totalErrors = 0
 
 		for (path in files) {
-			when (val loadResult = SourceFile.load(path, allowedExtensions)) {
-				is LoadResult.InvalidExtension -> {
-					echo("  ✗ Error: Invalid extension '.${loadResult.extension}'. Expected '.zig' or '.zon' (or pass --lang zig|zon)")
+			if (allowedExtensions != null && path.extension !in allowedExtensions) {
+				echo("  ✗ Error: Invalid extension '.${path.extension}'. Expected '.zig' or '.zon' (or pass --lang zig|zon)")
+				totalErrors++
+				continue
+			}
+
+			val vfsPath = VfsPath.System.of(path)
+			val fileId = vfs.intern(vfsPath)
+			val mode = when (lang) {
+				LangMode.Auto -> ParseMode.forPath(vfsPath)
+				LangMode.Zon -> ParseMode.Zon
+				LangMode.Zig -> ParseMode.Zig
+			}
+
+			when (val result = ParsedFile.parse(snapshot, fileId, mode)) {
+				is ParseResult.NotFound -> {
+					echo("  ✗ Error: File not found '$path'")
 					totalErrors++
 				}
 
-				is LoadResult.ReadError -> {
-					val reason = loadResult.cause.localizedMessage ?: loadResult.cause::class.simpleName ?: "IO error"
-					echo("  ✗ Error: Failed to read file ($reason)")
+				is ParseResult.IsDirectory -> {
+					echo("  ✗ Error: Path is a directory '$path'")
 					totalErrors++
 				}
 
-				is LoadResult.Success -> {
+				is ParseResult.TooLarge -> {
+					echo("  ✗ Error: File '$path' exceeds size limit (${result.sizeBytes} bytes > ${result.maxBytes} bytes)")
+					totalErrors++
+				}
+
+				is ParseResult.InvalidUtf8 -> {
+					echo("  ✗ Error: File '$path' is not valid UTF-8")
+					totalErrors++
+				}
+
+				is ParseResult.IoError -> {
+					echo("  ✗ Error: Failed to read file (${result.message})")
+					totalErrors++
+				}
+
+				is ParseResult.Parsed -> {
 					try {
-						val sourceFile = loadResult.file
-						val isZon = when (lang) {
-							LangMode.Auto -> path.extension == "zon"
-							LangMode.Zon -> true
-							LangMode.Zig -> false
-						}
-
-						val stream = if (isZon) {
-							val rawStream = Parser.parseZon(SourceFileTextStream(sourceFile))
-							val zonDoc = rawStream.toZonAst(sourceFile.text)
-							SyntaxStream(rawStream.events, zonDoc.diagnostics)
-						} else {
-							Parser.parseSyntax(SourceFileTextStream(sourceFile))
-						}
-
-						if (stream.diagnostics.isNotEmpty()) {
-							totalErrors += stream.diagnostics.size
-							formatter.report(terminal, path, sourceFile, stream, theme)
+						val parsed = result.file
+						if (parsed.stream.diagnostics.isNotEmpty()) {
+							totalErrors += parsed.stream.diagnostics.size
+							formatter.report(terminal, path, parsed.sourceFile, parsed.stream, theme)
 						}
 					} catch (e: Exception) {
 						val reason = e.localizedMessage ?: e::class.simpleName ?: "Unknown failure"

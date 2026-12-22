@@ -61,7 +61,7 @@ Now that the shortcut is active, you are ready to run the toolchain.
 
 ### `highlight-syntax`
 
-Print Zig source files with full syntax highlighting like a cat tool.
+Print Zig and ZON source files with full syntax highlighting like a cat tool.
 
 #### Syntax
 
@@ -95,8 +95,9 @@ zigocracy highlight-syntax --theme=light main.zig
 
 #### Exit codes
 
-* `0` — Success. The tool processed and printed all specified Zig files.
-* `2` — No files found. Scanned paths contain no `.zig` files to process.
+* `0` — Success. The tool processed and printed all specified Zig and ZON files.
+* `1` — Processing error. One or more files had an unsupported extension or failed to load.
+* `2` — No files found. Scanned paths contain no `.zig` or `.zon` files to process.
 
 ### `check-syntax`
 

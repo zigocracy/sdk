@@ -13,11 +13,13 @@ import com.github.ajalt.clikt.parameters.types.path
 import com.zigocracy.sdk.cli.syntax_highlight.DarkSyntaxHighlightTheme
 import com.zigocracy.sdk.cli.syntax_highlight.HighlightPrinter
 import com.zigocracy.sdk.cli.syntax_highlight.LightSyntaxHighlightTheme
-import com.zigocracy.sdk.zig.parser.Parser
+import com.zigocracy.sdk.engine.parse.ParseMode
+import com.zigocracy.sdk.engine.parse.ParseResult
+import com.zigocracy.sdk.engine.parse.ParsedFile
+import com.zigocracy.sdk.engine.vfs.DefaultVfs
+import com.zigocracy.sdk.engine.vfs.OsFileSystem
+import com.zigocracy.sdk.engine.vfs.VfsPath
 import com.zigocracy.sdk.zig.syntax.traverseFromRoot
-import com.zigocracy.sdk.zig.text.LoadResult
-import com.zigocracy.sdk.zig.text.SourceFile
-import com.zigocracy.sdk.zig.text.impl.SourceFileTextStream
 import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
@@ -25,9 +27,9 @@ import kotlin.io.path.walk
 
 internal class HighlightSyntaxCommand : CliktCommand(name = "highlight-syntax") {
 	override fun help(context: Context): String =
-		"Print Zig source files with full syntax highlighting like a cat tool."
+		"Print Zig and ZON source files with full syntax highlighting like a cat tool."
 
-	private val targets by argument(name = "paths", help = "The Zig files or directories to highlight")
+	private val targets by argument(name = "paths", help = "The Zig or ZON files or directories to highlight")
 		.path(mustExist = true, canBeFile = true, canBeDir = true)
 		.multiple(required = true)
 
@@ -44,11 +46,12 @@ internal class HighlightSyntaxCommand : CliktCommand(name = "highlight-syntax") 
 			ThemeMode.Light -> LightSyntaxHighlightTheme
 		}
 
+		val allowedExtensions = setOf("zig", "zon")
 		val files = targets.flatMap { path ->
 			try {
 				if (path.isDirectory()) {
 					path.walk().filter {
-						it.isRegularFile() && it.extension.equals("zig", ignoreCase = true)
+						it.isRegularFile() && it.extension in allowedExtensions
 					}.toList()
 				} else {
 					listOf(path)
@@ -71,40 +74,66 @@ internal class HighlightSyntaxCommand : CliktCommand(name = "highlight-syntax") 
 			.distinctBy { it.toAbsolutePath().normalize().toString() }
 
 		if (files.isEmpty()) {
-			echo("No .zig files found in the provided paths")
+			echo("No .zig or .zon files found in the provided paths")
 			throw ProgramResult(2)
 		}
 
+		val vfs = DefaultVfs(OsFileSystem())
+		val snapshot = vfs.createSnapshot()
+		var hadErrors = false
+
 		for (path in files) {
-			when (val loadResult = SourceFile.load(path)) {
-				is LoadResult.InvalidExtension -> {
-					echo("  ✗ Error: Invalid extension '.${loadResult.extension}'. Expected '.zig'")
-				}
+			if (path.extension !in allowedExtensions) {
+				echo("  ✗ Error: Invalid extension '.${path.extension}'. Expected '.zig' or '.zon'")
+				hadErrors = true
+				continue
+			}
 
-				is LoadResult.ReadError -> {
-					val reason = loadResult.cause.localizedMessage ?: loadResult.cause::class.simpleName ?: "IO error"
-					echo("  ✗ Error: Failed to read file ($reason)")
+			val vfsPath = VfsPath.System.of(path)
+			val fileId = vfs.intern(vfsPath)
+			when (val result = ParsedFile.parse(snapshot, fileId, ParseMode.forPath(vfsPath))) {
+				is ParseResult.NotFound -> {
+					echo("  ✗ Error: File not found '$path'")
+					hadErrors = true
 				}
-
-				is LoadResult.Success -> {
+				is ParseResult.IsDirectory -> {
+					echo("  ✗ Error: Path is a directory '$path'")
+					hadErrors = true
+				}
+				is ParseResult.TooLarge -> {
+					echo("  ✗ Error: File '$path' exceeds size limit (${result.sizeBytes} bytes > ${result.maxBytes} bytes)")
+					hadErrors = true
+				}
+				is ParseResult.InvalidUtf8 -> {
+					echo("  ✗ Error: File '$path' is not valid UTF-8")
+					hadErrors = true
+				}
+				is ParseResult.IoError -> {
+					echo("  ✗ Error: Failed to read file (${result.message})")
+					hadErrors = true
+				}
+				is ParseResult.Parsed -> {
 					try {
-						val sourceFile = loadResult.file
-						val stream = Parser.parseSyntax(SourceFileTextStream(sourceFile))
-
+						val parsed = result.file
 						val highlighter = HighlightPrinter(
 							terminal = terminal,
-							sourceFile = sourceFile,
-							diagnostics = stream.diagnostics,
+							sourceFile = parsed.sourceFile,
+							diagnostics = parsed.stream.diagnostics,
 							theme = theme
 						)
 
-						stream.traverseFromRoot(highlighter)
+						parsed.stream.traverseFromRoot(highlighter)
 					} catch (e: Exception) {
 						val reason = e.localizedMessage ?: e::class.simpleName ?: "Unknown failure"
 						echo("  ✗ Failed to analyze file ($reason)")
+						hadErrors = true
 					}
 				}
 			}
+		}
+
+		if (hadErrors) {
+			throw ProgramResult(1)
 		}
 	}
 }
