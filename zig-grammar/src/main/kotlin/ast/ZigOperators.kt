@@ -62,3 +62,11 @@ enum class ZigBinaryOperator {
 	ErrorSetMerge, // ||
 	// endregion
 }
+
+/**
+ * Postfix operator in [ZigExpression.Postfix].
+ */
+enum class ZigPostfixOperator {
+	Dereference,    // .*
+	OptionalUnwrap, // .?
+}

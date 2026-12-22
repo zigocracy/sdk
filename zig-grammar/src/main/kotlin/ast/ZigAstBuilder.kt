@@ -428,6 +428,13 @@ internal class ZigAstBuilder(
 		NodeKind.ComptimeExpression -> convertKeywordUnary(ref, TokenKind.ComptimeKeyword, ZigUnaryOperator.Comptime)
 		NodeKind.NosuspendExpression -> convertKeywordUnary(ref, TokenKind.NosuspendKeyword, ZigUnaryOperator.Nosuspend)
 		NodeKind.BinaryExpression -> convertBinary(ref)
+		NodeKind.DereferenceExpression -> convertPostfix(ref, ZigPostfixOperator.Dereference)
+		NodeKind.OptionalUnwrapExpression -> convertPostfix(ref, ZigPostfixOperator.OptionalUnwrap)
+		NodeKind.FieldAccessExpression -> convertFieldAccess(ref)
+		NodeKind.IndexExpression -> convertIndex(ref)
+		NodeKind.SliceExpression -> convertSlice(ref)
+		NodeKind.CallExpression -> convertCall(ref)
+		NodeKind.BuiltinCallExpression -> convertBuiltinCall(ref)
 		NodeKind.Block -> convertBlock(ref)
 		NodeKind.PlaceholderExpression -> ZigExpression.Error(ref.start, ref.width)
 		else -> ZigExpression.Error(ref.start, ref.width)
@@ -559,6 +566,71 @@ internal class ZigAstBuilder(
 		TokenKind.Repeat -> ZigBinaryOperator.Repeat
 		TokenKind.ErrorSetMerge -> ZigBinaryOperator.ErrorSetMerge
 		else -> null
+	}
+
+	private fun convertPostfix(ref: SyntaxRef, operator: ZigPostfixOperator): ZigExpression {
+		val target = index.significantChildrenOf(ref).takeNode()?.let(::convertExpression)
+			?: ZigExpression.Error(ref.start, 0)
+		return ZigExpression.Postfix(target, operator, ref.start, ref.width)
+	}
+
+	private fun convertFieldAccess(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val target = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.start, 0)
+		cursor.eat(TokenKind.Dot)
+		val field = cursor.takeToken(TokenKind.Identifier)?.let(::decodeName)
+		return ZigExpression.FieldAccess(target, field, ref.start, ref.width)
+	}
+
+	private fun convertIndex(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val target = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.start, 0)
+		cursor.eat(TokenKind.LeftBracket)
+		val indexExpr = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		return ZigExpression.Index(target, indexExpr, ref.start, ref.width)
+	}
+
+	private fun convertSlice(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val target = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.start, 0)
+		cursor.eat(TokenKind.LeftBracket)
+		val start = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.end, 0)
+		cursor.eat(TokenKind.Range)
+		val end = cursor.takeNode()?.let(::convertExpression)
+		val sentinel = if (cursor.eat(TokenKind.Colon)) {
+			cursor.takeNode()?.let(::convertExpression)
+		} else {
+			null
+		}
+		return ZigExpression.Slice(target, start, end, sentinel, ref.start, ref.width)
+	}
+
+	private fun convertCall(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val callee = cursor.takeNode()?.let(::convertExpression) ?: ZigExpression.Error(ref.start, 0)
+		val arguments = cursor.takeNode(NodeKind.ArgumentList)?.let(::convertArgumentList) ?: []
+		return ZigExpression.Call(callee, arguments, ref.start, ref.width)
+	}
+
+	private fun convertBuiltinCall(ref: SyntaxRef): ZigExpression {
+		val cursor = index.significantChildrenOf(ref)
+		val name = cursor.takeToken(TokenKind.BuiltinIdentifier)?.text()?.removePrefix("@") ?: ""
+		val arguments = cursor.takeNode(NodeKind.ArgumentList)?.let(::convertArgumentList) ?: []
+		return ZigExpression.BuiltinCall(name, arguments, ref.start, ref.width)
+	}
+
+	private fun convertArgumentList(ref: SyntaxRef): List<ZigExpression> {
+		val arguments = mutableListOf<ZigExpression>()
+		val cursor = index.significantChildrenOf(ref)
+		while (cursor.hasNext) {
+			val arg = cursor.takeNode()
+			if (arg != null) {
+				arguments.add(convertExpression(arg))
+			} else {
+				cursor.next()
+			}
+		}
+		return arguments
 	}
 
 	private fun convertLiteral(ref: SyntaxRef): ZigExpression {

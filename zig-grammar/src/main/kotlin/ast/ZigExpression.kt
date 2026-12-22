@@ -76,6 +76,61 @@ sealed interface ZigExpression : ZigNode {
 	) : ZigExpression
 
 	@JvmRecord
+	data class Postfix(
+		val target: ZigExpression,
+		val operator: ZigPostfixOperator,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
+	data class FieldAccess(
+		val target: ZigExpression,
+		val field: ZigName?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
+	data class Index(
+		val target: ZigExpression,
+		val index: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
+	data class Slice(
+		val target: ZigExpression,
+		val start: ZigExpression,
+		val end: ZigExpression?,
+		val sentinel: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
+	data class Call(
+		val callee: ZigExpression,
+		val arguments: List<ZigExpression>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	/**
+	 * Builtin function invocation (`@import("std")`, `@as(u32, x)`).
+	 *
+	 * [name] omits the leading `@` sigil.
+	 */
+	@JvmRecord
+	data class BuiltinCall(
+		val name: String,
+		val arguments: List<ZigExpression>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
+	@JvmRecord
 	data class Error(
 		override val startOffset: CodeUnits,
 		override val width: CodeUnits,
