@@ -4,8 +4,7 @@ import com.zigocracy.sdk.zig.parser.Parser
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.syntax.TokenKind
-import com.zigocracy.sdk.zig.text.SourceFile
-import com.zigocracy.sdk.zig.text.impl.SourceFileTextStream
+import com.zigocracy.sdk.zig.text.impl.StringTextStream
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -15,7 +14,7 @@ import org.junit.jupiter.api.Test
 class CstTest {
 
 	private fun parseCst(source: String): CstNode {
-		val stream = Parser.parseSyntax(SourceFileTextStream(SourceFile.forTesting(source)))
+		val stream = Parser.parseSyntax(StringTextStream(source))
 		val root = stream.toCst()
 		assertCstInvariants(root, stream, source)
 		return root
