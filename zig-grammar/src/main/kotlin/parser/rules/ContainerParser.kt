@@ -7,16 +7,16 @@ import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
-private val RIGHT_BRACE = TokenSet.of(TokenKind.RightBrace)
-private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
-private val COMMA = TokenSet.of(TokenKind.Comma)
-private val ERROR_MEMBER_START = TokenSet.of(
+private val RIGHT_BRACE: TokenSet = [TokenKind.RightBrace]
+private val RIGHT_PAREN: TokenSet = [TokenKind.RightParen]
+private val COMMA: TokenSet = [TokenKind.Comma]
+private val ERROR_MEMBER_START: TokenSet = [
 	TokenKind.DocComment,
 	TokenKind.Identifier,
-)
-private val FIELD_INIT_BARRIER = TokenSet.of(TokenKind.Comma, TokenKind.RightBrace)
-private val FIELD_ALIGN_BARRIER = FIELD_INIT_BARRIER + TokenSet.of(TokenKind.Assign)
-private val FIELD_TYPE_BARRIER = FIELD_ALIGN_BARRIER + TokenSet.of(TokenKind.AlignKeyword)
+]
+private val FIELD_INIT_BARRIER: TokenSet = [TokenKind.Comma, TokenKind.RightBrace]
+private val FIELD_ALIGN_BARRIER = FIELD_INIT_BARRIER + TokenKind.Assign
+private val FIELD_TYPE_BARRIER = FIELD_ALIGN_BARRIER + TokenKind.AlignKeyword
 
 /**
  * Parses an error set type (`error { [///] Name, ... }`).

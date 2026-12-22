@@ -7,9 +7,9 @@ import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
-private val BLOCK_END = TokenSet.of(TokenKind.RightBrace)
-private val SEMICOLON = TokenSet.of(TokenKind.Semicolon)
-private val ASSIGN_LHS_BARRIER = ASSIGN_OPS + TokenSet.of(TokenKind.Comma)
+private val BLOCK_END: TokenSet = [TokenKind.RightBrace]
+private val SEMICOLON: TokenSet = [TokenKind.Semicolon]
+private val ASSIGN_LHS_BARRIER = ASSIGN_OPS + TokenKind.Comma
 
 /**
  * Parses a brace-delimited block of statements (`[label:] { Statement* }`).

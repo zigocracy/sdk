@@ -5,15 +5,15 @@ import com.zigocracy.sdk.zig.parser.TokenSet
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
-private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
-private val BITWISE_OR = TokenSet.of(TokenKind.BitwiseOr)
-private val PAYLOAD_ITEM_START = TokenSet.of(
+private val RIGHT_PAREN: TokenSet = [TokenKind.RightParen]
+private val BITWISE_OR: TokenSet = [TokenKind.BitwiseOr]
+private val PAYLOAD_ITEM_START: TokenSet = [
 	TokenKind.Asterisk,
 	TokenKind.Identifier,
 	TokenKind.BlankIdentifier,
-)
-private val PAYLOAD_ITEM_BARRIER = TokenSet.of(TokenKind.Comma, TokenKind.BitwiseOr)
-private val ALIGN_EXPR_BARRIER = TokenSet.of(TokenKind.Colon, TokenKind.RightParen)
+]
+private val PAYLOAD_ITEM_BARRIER: TokenSet = [TokenKind.Comma, TokenKind.BitwiseOr]
+private val ALIGN_EXPR_BARRIER: TokenSet = [TokenKind.Colon, TokenKind.RightParen]
 
 /**
  * Parses a capture payload clause (`|ident|` or `|_|`).

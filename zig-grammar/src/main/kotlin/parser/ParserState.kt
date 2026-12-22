@@ -452,7 +452,7 @@ internal class ParserState(private val stream: TextStream) {
 	 *
 	 * ```kotlin
 	 * state.repeatUntil(
-	 *     stop = TokenSet.of(TokenKind.RightBrace),
+	 *     stop = [TokenKind.RightBrace],
 	 *     syncOn = BLOCK_STATEMENT_START,
 	 * ) {
 	 *     parseStatement(state)
@@ -576,12 +576,12 @@ private class DelimiterBalance {
 		// Tokens that cannot legally appear inside `(...)` or `[...]` when outside `{}` braces.
 		// `const`, `fn`, and `extern` are intentionally excluded because types such as `*const u8`,
 		// `fn () void`, and `extern struct` are valid inside parentheses.
-		val STRONG_BOUNDARIES = TokenSet.of(
+		val STRONG_BOUNDARIES: TokenSet = [
 			TokenKind.RightBrace,
 			TokenKind.Semicolon,
 			TokenKind.PubKeyword,
 			TokenKind.ExportKeyword,
 			TokenKind.TestKeyword,
-		)
+		]
 	}
 }

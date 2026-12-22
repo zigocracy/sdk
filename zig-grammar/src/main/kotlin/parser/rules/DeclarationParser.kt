@@ -7,25 +7,25 @@ import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxStreamBuilder
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
-private val VAR_NAME_BARRIER = TokenSet.of(
+private val VAR_NAME_BARRIER: TokenSet = [
 	TokenKind.Colon,
 	TokenKind.Comma,
 	TokenKind.Assign,
 	TokenKind.Semicolon,
-)
-private val VAR_TYPE_BARRIER = TokenSet.of(
+]
+private val VAR_TYPE_BARRIER: TokenSet = [
 	TokenKind.AlignKeyword,
 	TokenKind.AddrspaceKeyword,
 	TokenKind.LinksectionKeyword,
 	TokenKind.Comma,
 	TokenKind.Assign,
 	TokenKind.Semicolon,
-)
-private val VAR_INIT_BARRIER = TokenSet.of(TokenKind.Semicolon)
-private val FN_SIGNATURE_BARRIER = TokenSet.of(TokenKind.LeftBrace, TokenKind.Semicolon)
-private val FN_NAME_BARRIER = TokenSet.of(TokenKind.LeftParen, TokenKind.LeftBrace, TokenKind.Semicolon)
-private val RIGHT_PAREN = TokenSet.of(TokenKind.RightParen)
-private val COMMA = TokenSet.of(TokenKind.Comma)
+]
+private val VAR_INIT_BARRIER: TokenSet = [TokenKind.Semicolon]
+private val FN_SIGNATURE_BARRIER: TokenSet = [TokenKind.LeftBrace, TokenKind.Semicolon]
+private val FN_NAME_BARRIER: TokenSet = [TokenKind.LeftParen, TokenKind.LeftBrace, TokenKind.Semicolon]
+private val RIGHT_PAREN: TokenSet = [TokenKind.RightParen]
+private val COMMA: TokenSet = [TokenKind.Comma]
 
 /**
  * Parses container-level doc comments, declarations, and fields up to [stop] (or EOF).
