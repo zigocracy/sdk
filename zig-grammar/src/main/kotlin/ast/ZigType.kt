@@ -81,6 +81,17 @@ sealed interface ZigType : ZigExpression {
 		override val startOffset: CodeUnits,
 		override val width: CodeUnits,
 	) : ZigType
+
+	/**
+	 * An `opaque { ... }` container type.
+	 */
+	@JvmRecord
+	data class Opaque(
+		val topLevelDocComments: List<String>,
+		val declarations: List<ZigDeclaration>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType
 }
 
 /**

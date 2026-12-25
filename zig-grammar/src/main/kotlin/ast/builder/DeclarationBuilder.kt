@@ -17,13 +17,8 @@ internal fun ZigAstBuilder.buildFile(ref: SyntaxRef): ZigFile {
 		val child = cursor.next()!!
 		when (index.kind(child)) {
 			TokenKind.TopLevelDocComment -> topLevelDocs.add(stripDocComment(child, "//!"))
-			NodeKind.VarDeclaration -> declarations.add(buildVarDeclaration(child))
-			NodeKind.FnDeclaration -> declarations.add(buildFnDeclaration(child))
-			NodeKind.TestDeclaration -> declarations.add(buildTestDeclaration(child))
-			NodeKind.ComptimeDeclaration -> declarations.add(buildComptimeDeclaration(child))
-			NodeKind.PlaceholderDeclaration -> declarations.add(ZigErrorDeclaration(child.start, child.width))
 			NodeKind.ContainerField -> fields.add(buildStructField(child))
-			else -> Unit
+			else -> buildContainerDeclaration(child)?.let(declarations::add)
 		}
 	}
 
@@ -201,7 +196,7 @@ internal fun ZigAstBuilder.buildStructField(ref: SyntaxRef): ZigStructField {
 	)
 }
 
-private fun ZigAstBuilder.buildTestDeclaration(ref: SyntaxRef): ZigTestDeclaration {
+internal fun ZigAstBuilder.buildTestDeclaration(ref: SyntaxRef): ZigTestDeclaration {
 	val cursor = index.significantChildrenOf(ref)
 	cursor.eat(TokenKind.TestKeyword)
 
@@ -222,7 +217,7 @@ private fun ZigAstBuilder.buildTestDeclaration(ref: SyntaxRef): ZigTestDeclarati
 	return ZigTestDeclaration(name, body, ref.start, ref.width)
 }
 
-private fun ZigAstBuilder.buildComptimeDeclaration(ref: SyntaxRef): ZigComptimeDeclaration {
+internal fun ZigAstBuilder.buildComptimeDeclaration(ref: SyntaxRef): ZigComptimeDeclaration {
 	val cursor = index.significantChildrenOf(ref)
 	cursor.eat(TokenKind.ComptimeKeyword)
 	val body = cursor.takeNode(NodeKind.Block)?.let(::buildBlock)
