@@ -1,0 +1,79 @@
+package com.zigocracy.sdk.zig.ast
+
+import com.zigocracy.sdk.zig.text.CodeUnits
+
+/**
+ * A type expression in the Zig AST.
+ */
+sealed interface ZigType : ZigExpression {
+	@JvmRecord
+	data class Optional(
+		val child: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType
+
+	@JvmRecord
+	data class Pointer(
+		val kind: ZigPointerKind,
+		val isAllowzero: Boolean,
+		val isConst: Boolean,
+		val isVolatile: Boolean,
+		val alignment: ZigAlignment?,
+		val addrSpace: ZigExpression?,
+		val child: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType {
+		/**
+		 * Sentinel expression of this pointer, such as `0` in `[:0]u8` or `[*:0]u8`.
+		 *
+		 * Evaluates to `null` if:
+		 * - no sentinel was written, or
+		 * - [kind] does not support sentinels.
+		 *
+		 * Match on [kind] to distinguish the two cases.
+		 */
+		val sentinel: ZigExpression?
+			get() = when (kind) {
+				is ZigPointerKind.Many -> kind.sentinel
+				is ZigPointerKind.Slice -> kind.sentinel
+				ZigPointerKind.One, ZigPointerKind.C -> null
+			}
+	}
+
+	/**
+	 * A fixed-size or inferred-length array type (`[N]T`, `[_]T`, `[N:0]T`, `[_:0]T`).
+	 *
+	 * For inferred-length arrays (`[_]T`), [length] is a [ZigBlank] carrying the span of `_`.
+	 */
+	@JvmRecord
+	data class Array(
+		val length: ZigExpression,
+		val sentinel: ZigExpression?,
+		val child: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType {
+		val isInferredLength: Boolean get() = length is ZigBlank
+	}
+}
+
+/**
+ * Multiplicity and optional sentinel of a [ZigType.Pointer].
+ */
+sealed interface ZigPointerKind {
+	/** Single-item pointer (`*T`). */
+	data object One : ZigPointerKind
+
+	/** C pointer (`[*c]T`). */
+	data object C : ZigPointerKind
+
+	/** Many-item pointer (`[*]T` or `[*:sentinel]T`). */
+	@JvmRecord
+	data class Many(val sentinel: ZigExpression?) : ZigPointerKind
+
+	/** Slice pointer (`[]T` or `[:sentinel]T`). */
+	@JvmRecord
+	data class Slice(val sentinel: ZigExpression?) : ZigPointerKind
+}
