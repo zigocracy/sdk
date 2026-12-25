@@ -57,6 +57,30 @@ sealed interface ZigType : ZigExpression {
 	) : ZigType {
 		val isInferredLength: Boolean get() = length is ZigBlank
 	}
+
+	/**
+	 * An async frame pointer type (`anyframe->T`) or untyped `anyframe`.
+	 *
+	 * [returnType] is `null` for untyped `anyframe`.
+	 */
+	@JvmRecord
+	data class Anyframe(
+		val returnType: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType
+
+	/**
+	 * A function type expression (`fn (a: i32) callconv(.c) void`).
+	 */
+	@JvmRecord
+	data class Fn(
+		val parameters: List<ZigParameter>,
+		val callConv: ZigExpression?,
+		val returnType: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType
 }
 
 /**

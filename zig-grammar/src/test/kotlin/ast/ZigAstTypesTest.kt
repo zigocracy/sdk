@@ -1,5 +1,6 @@
 package com.zigocracy.sdk.zig.ast
 
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertInstanceOf
@@ -92,5 +93,58 @@ class ZigAstTypesTest {
 		val blank = assertInstanceOf<ZigBlank>(inferred.length)
 		assertEquals("_", blank.text(inferredSource))
 		assertNull(inferred.sentinel)
+	}
+
+	@Test
+	fun `projects untyped and typed anyframe types`() {
+		val [plainExpr, plainDiags] = parseType("anyframe")
+		assertTrue(plainDiags.isEmpty())
+		val plain = assertInstanceOf<ZigType.Anyframe>(plainExpr)
+		assertNull(plain.returnType)
+
+		val [typedExpr, typedDiags] = parseType("anyframe->i32")
+		assertTrue(typedDiags.isEmpty())
+		val typed = assertInstanceOf<ZigType.Anyframe>(typedExpr)
+		assertEquals("i32", assertInstanceOf<ZigExpression.Reference>(typed.returnType).name.text)
+	}
+
+	@Test
+	fun `projects valid function types`() {
+		val [expr, diags] = parseType("fn (a: i32, ...) callconv(.c) anyerror!void")
+		assertTrue(diags.isEmpty())
+
+		val fnType = assertInstanceOf<ZigType.Fn>(expr)
+		assertEquals(2, fnType.parameters.size)
+		assertInstanceOf<ZigParameter.Regular>(fnType.parameters[0])
+		assertInstanceOf<ZigParameter.Variadic>(fnType.parameters[1])
+		assertEquals("c", assertInstanceOf<ZigExpression.DotIdentifier>(fnType.callConv).name?.text)
+
+		val ret = assertInstanceOf<ZigExpression.ErrorUnion>(fnType.returnType)
+		assertEquals("anyerror", assertInstanceOf<ZigExpression.Reference>(ret.errorSet).name.text)
+		assertEquals("void", assertInstanceOf<ZigExpression.Reference>(ret.payload).name.text)
+	}
+
+	@Test
+	fun `reports ZigAstError for forbidden function type clauses while keeping valid parts`() {
+		val source = "fn foo(x: u8) align(4) addrspace(.generic) linksection(\".text\") callconv(.c) !void"
+		val [expr, diags] = parseType(source)
+
+		val fnType = assertInstanceOf<ZigType.Fn>(expr)
+		assertEquals(1, fnType.parameters.size)
+		assertEquals("c", assertInstanceOf<ZigExpression.DotIdentifier>(fnType.callConv).name?.text)
+		assertEquals("void", assertInstanceOf<ZigExpression.Reference>(fnType.returnType).name.text)
+
+		assertEquals(
+			[
+				DiagnosticCode.ZigAstError.FnTypeNamed,
+				DiagnosticCode.ZigAstError.FnTypeAlignment,
+				DiagnosticCode.ZigAstError.FnTypeAddrSpace,
+				DiagnosticCode.ZigAstError.FnTypeLinkSection,
+				DiagnosticCode.ZigAstError.FnTypeInferredErrorSet,
+			],
+			diags.map { it.code },
+		)
+		assertEquals("foo", source.substring(diags[0].startOffset, diags[0].endOffset))
+		assertEquals("!", source.substring(diags[4].startOffset, diags[4].endOffset))
 	}
 }

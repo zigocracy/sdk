@@ -4,6 +4,7 @@ import com.zigocracy.sdk.zig.ast.ZigAlignment
 import com.zigocracy.sdk.zig.ast.ZigExpression
 import com.zigocracy.sdk.zig.ast.ZigPointerKind
 import com.zigocracy.sdk.zig.ast.ZigType
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxRef
 import com.zigocracy.sdk.zig.syntax.TokenKind
@@ -105,4 +106,53 @@ internal fun ZigAstBuilder.buildArrayType(ref: SyntaxRef): ZigType.Array {
 	cursor.eat(TokenKind.RightBracket)
 	val child = cursor.takeExpressionOrError(ref.end)
 	return ZigType.Array(length, sentinel, child, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildAnyframeType(ref: SyntaxRef): ZigType.Anyframe {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.AnyframeKeyword)
+	val returnType = cursor.takeExpressionAfter(TokenKind.SkinnyArrow)
+	return ZigType.Anyframe(returnType, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildFnType(ref: SyntaxRef): ZigType.Fn {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.FnKeyword)
+
+	val nameToken = cursor.takeToken(TokenKind.Identifier)
+	if (nameToken != null && !index.isSynthetic(nameToken)) {
+		report(DiagnosticCode.ZigAstError.FnTypeNamed, nameToken.start, nameToken.width)
+	}
+
+	val parameters = cursor.takeNode(NodeKind.ParameterList)?.let(::buildParameterList) ?: []
+
+	var callConv: ZigExpression? = null
+	while (cursor.hasNext) {
+		when (cursor.peekNode()) {
+			NodeKind.Alignment -> {
+				val clause = cursor.next()!!
+				report(DiagnosticCode.ZigAstError.FnTypeAlignment, clause.start, clause.width)
+			}
+			NodeKind.AddrSpace -> {
+				val clause = cursor.next()!!
+				report(DiagnosticCode.ZigAstError.FnTypeAddrSpace, clause.start, clause.width)
+			}
+			NodeKind.LinkSection -> {
+				val clause = cursor.next()!!
+				report(DiagnosticCode.ZigAstError.FnTypeLinkSection, clause.start, clause.width)
+			}
+			NodeKind.CallConv -> callConv = buildClauseExpression(cursor.next()!!)
+			else -> break
+		}
+	}
+
+	val bangToken = cursor.takeToken(TokenKind.ExclamationMark)
+	if (bangToken != null) {
+		// Function types do not support inferred error sets (`!T`).
+		// Report and drop the `!`.
+		report(DiagnosticCode.ZigAstError.FnTypeInferredErrorSet, bangToken.start, bangToken.width)
+	}
+
+	val returnType = cursor.takeExpressionOrError(ref.end)
+	return ZigType.Fn(parameters, callConv, returnType, ref.start, ref.width)
 }
