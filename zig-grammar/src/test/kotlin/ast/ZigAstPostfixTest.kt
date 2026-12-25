@@ -1,26 +1,11 @@
 package com.zigocracy.sdk.zig.ast
 
-import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
-import com.zigocracy.sdk.zig.parser.ParserState
-import com.zigocracy.sdk.zig.parser.rules.parseExpression
-import com.zigocracy.sdk.zig.syntax.NodeKind
-import com.zigocracy.sdk.zig.text.impl.StringTextStream
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertInstanceOf
 import java.math.BigInteger
 
 class ZigAstPostfixTest {
-
-	private fun parseExpr(source: String): Pair<ZigExpression, List<SyntaxDiagnostic>> {
-		val state = ParserState(StringTextStream(source))
-		val mark = state.startRoot()
-		state.parseExpression()
-		val stream = state.finishRoot(mark, NodeKind.File)
-		return ZigAstBuilder(stream, source).buildRootExpression()
-	}
 
 	@Test
 	fun `projects dereference and optional unwrap postfix operators`() {

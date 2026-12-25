@@ -1,9 +1,7 @@
 package com.zigocracy.sdk.zig.ast
 
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
-import com.zigocracy.sdk.zig.parser.Parser
 import com.zigocracy.sdk.zig.syntax.TokenKind
-import com.zigocracy.sdk.zig.text.impl.StringTextStream
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -16,16 +14,6 @@ import org.junit.jupiter.api.assertNotNull
 import java.math.BigInteger
 
 class ZigAstAssignmentTest {
-
-	private fun parseBodyStatement(statement: String): Pair<ZigExpression, List<DiagnosticCode>> {
-		val source = "fn f() void { $statement }"
-		val doc = Parser.parseSyntax(StringTextStream(source)).toZigAst(source)
-		val fn = assertInstanceOf<ZigFnDeclaration>(doc.root.declarations.single())
-		val body = fn.body
-		assertNotNull(body)
-		val stmt = assertInstanceOf<ZigStatement.Expression>(body.statements.single())
-		return stmt.expression to doc.diagnostics.map { it.code }
-	}
 
 	@Test
 	fun `projects plain assignment and blank discard`() {

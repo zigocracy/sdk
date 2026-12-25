@@ -1,5 +1,6 @@
 package com.zigocracy.sdk.zig.ast
 
+import com.zigocracy.sdk.zig.ast.builder.ZigAstBuilder
 import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.text.CodeUnits

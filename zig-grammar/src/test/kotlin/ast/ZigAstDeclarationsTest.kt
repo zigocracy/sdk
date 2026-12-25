@@ -3,20 +3,13 @@ package com.zigocracy.sdk.zig.ast
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.parser.Parser
 import com.zigocracy.sdk.zig.text.impl.StringTextStream
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertSame
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertInstanceOf
 import org.junit.jupiter.api.assertNotNull
 import java.math.BigInteger
 
 class ZigAstDeclarationsTest {
-
-	private fun parseAst(source: String): ZigDocument =
-		Parser.parseSyntax(StringTextStream(source)).toZigAst(source)
 
 	@Test
 	fun `projects file doc comments and var declarations with modifiers and clauses`() {
