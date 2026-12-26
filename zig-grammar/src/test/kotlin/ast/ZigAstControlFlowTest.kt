@@ -252,4 +252,48 @@ class ZigAstControlFlowTest {
 			assertTrue(sw.prongs.isEmpty())
 		}
 	}
+
+	@Nested
+	inner class Jumps {
+
+		@Test
+		fun `projects return, break, continue, and resume expressions`() {
+			val [retVoid, retVoidDiags] = parseExpr("return")
+			assertTrue(retVoidDiags.isEmpty())
+			assertNull(assertInstanceOf<ZigControlFlow.Return>(retVoid).value)
+
+			val [retVal, retValDiags] = parseExpr("return 42")
+			assertTrue(retValDiags.isEmpty())
+			assertInstanceOf<ZigIntLiteral>(assertInstanceOf<ZigControlFlow.Return>(retVal).value)
+
+			val [brkPlain, brkPlainDiags] = parseExpr("break")
+			assertTrue(brkPlainDiags.isEmpty())
+			val brk0 = assertInstanceOf<ZigControlFlow.Break>(brkPlain)
+			assertNull(brk0.label)
+			assertNull(brk0.value)
+
+			val [brkLabeled, brkLabeledDiags] = parseExpr("break :blk result")
+			assertTrue(brkLabeledDiags.isEmpty())
+			val brk1 = assertInstanceOf<ZigControlFlow.Break>(brkLabeled)
+			assertEquals("blk", brk1.label?.text)
+			assertEquals("result", assertInstanceOf<ZigExpression.Reference>(brk1.value).name.text)
+
+			val [contPlain, contPlainDiags] = parseExpr("continue")
+			assertTrue(contPlainDiags.isEmpty())
+			val cont0 = assertInstanceOf<ZigControlFlow.Continue>(contPlain)
+			assertNull(cont0.label)
+			assertNull(cont0.value)
+
+			val [contLabeled, contLabeledDiags] = parseExpr("continue :sw next_state")
+			assertTrue(contLabeledDiags.isEmpty())
+			val cont1 = assertInstanceOf<ZigControlFlow.Continue>(contLabeled)
+			assertEquals("sw", cont1.label?.text)
+			assertEquals("next_state", assertInstanceOf<ZigExpression.Reference>(cont1.value).name.text)
+
+			val [resExpr, resDiags] = parseExpr("resume frame")
+			assertTrue(resDiags.isEmpty())
+			val res = assertInstanceOf<ZigControlFlow.Resume>(resExpr)
+			assertEquals("frame", assertInstanceOf<ZigExpression.Reference>(res.expression).name.text)
+		}
+	}
 }

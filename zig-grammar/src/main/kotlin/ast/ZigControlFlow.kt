@@ -87,6 +87,40 @@ sealed interface ZigControlFlow : ZigExpression {
 		override val startOffset: CodeUnits,
 		override val width: CodeUnits,
 	) : ZigControlFlow
+
+	/** A `return [value]` expression. */
+	@JvmRecord
+	data class Return(
+		val value: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigControlFlow
+
+	/** A `break [:label] [value]` expression. */
+	@JvmRecord
+	data class Break(
+		val label: ZigName?,
+		val value: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigControlFlow
+
+	/** A `continue [:label] [value]` expression. */
+	@JvmRecord
+	data class Continue(
+		val label: ZigName?,
+		val value: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigControlFlow
+
+	/** A `resume frame` expression. */
+	@JvmRecord
+	data class Resume(
+		val expression: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigControlFlow
 }
 
 /**

@@ -252,6 +252,36 @@ private fun ZigAstBuilder.buildSwitchItem(ref: SyntaxRef): ZigSwitchItem {
 	return ZigSwitchItem.Value(expr)
 }
 
+internal fun ZigAstBuilder.buildReturnExpression(ref: SyntaxRef): ZigControlFlow.Return {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.ReturnKeyword)
+	val value = cursor.takeExpression()
+	return ZigControlFlow.Return(value, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildBreakExpression(ref: SyntaxRef): ZigControlFlow.Break {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.BreakKeyword)
+	val label = cursor.takeNode(NodeKind.LabelReference)?.let(::buildLabelName)
+	val value = cursor.takeExpression()
+	return ZigControlFlow.Break(label, value, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildContinueExpression(ref: SyntaxRef): ZigControlFlow.Continue {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.ContinueKeyword)
+	val label = cursor.takeNode(NodeKind.LabelReference)?.let(::buildLabelName)
+	val value = cursor.takeExpression()
+	return ZigControlFlow.Continue(label, value, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildResumeExpression(ref: SyntaxRef): ZigControlFlow.Resume {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.ResumeKeyword)
+	val expression = cursor.takeExpressionOrError(ref.end)
+	return ZigControlFlow.Resume(expression, ref.start, ref.width)
+}
+
 internal fun ZigAstBuilder.buildSingleCapturePayload(ref: SyntaxRef): ZigCapture? {
 	val cursor = index.significantChildrenOf(ref)
 	cursor.eat(TokenKind.BitwiseOr)
