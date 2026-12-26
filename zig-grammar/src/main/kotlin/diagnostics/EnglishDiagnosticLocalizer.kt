@@ -230,6 +230,11 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			help = "Specify an explicit error set before `!`, for example `anyerror!void`.",
 		)
 
+		DiagnosticCode.ZigAstError.StructBackingType -> DiagnosticPresentation(
+			message = "Only `${bitpackKeyword(zigVersion)}` structs can have a backing type",
+			help = "Use `${bitpackKeyword(zigVersion)} struct(T)`, or remove the backing type.",
+		)
+
 		DiagnosticCode.ZigAstError.OpaqueLayout -> DiagnosticPresentation(
 			message = "Opaque type cannot have a layout modifier",
 			help = "Remove `extern` or `${bitpackKeyword(zigVersion)}` before `opaque`.",

@@ -119,6 +119,8 @@ sealed interface DiagnosticCode {
 
 		data object FnTypeInferredErrorSet : ZigAstError
 
+		data object StructBackingType : ZigAstError
+
 		data object OpaqueLayout : ZigAstError
 
 		data object OpaqueField : ZigAstError

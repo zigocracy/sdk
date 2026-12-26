@@ -83,6 +83,31 @@ sealed interface ZigType : ZigExpression {
 	) : ZigType
 
 	/**
+	 * A `struct { ... }` container type.
+	 */
+	@JvmRecord
+	data class Struct(
+		val topLevelDocComments: List<String>,
+		val layout: ZigStructLayout,
+		val fields: List<ZigStructField>,
+		val declarations: List<ZigDeclaration>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType {
+		/**
+		 * Backing integer type of this struct, such as `u8` in `packed struct(u8)`.
+		 *
+		 * Evaluates to `null` if:
+		 * - no backing type was written, or
+		 * - [layout] is not [ZigStructLayout.Bitpack].
+		 *
+		 * Match on [layout] to distinguish the two cases.
+		 */
+		val backingType: ZigExpression?
+			get() = (layout as? ZigStructLayout.Bitpack)?.backingType
+	}
+
+	/**
 	 * An `opaque { ... }` container type.
 	 */
 	@JvmRecord
