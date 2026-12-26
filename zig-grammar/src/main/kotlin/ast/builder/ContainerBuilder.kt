@@ -4,6 +4,7 @@ import com.zigocracy.sdk.zig.ast.ZigBlank
 import com.zigocracy.sdk.zig.ast.ZigDeclaration
 import com.zigocracy.sdk.zig.ast.ZigEnumField
 import com.zigocracy.sdk.zig.ast.ZigErrorDeclaration
+import com.zigocracy.sdk.zig.ast.ZigErrorSetMember
 import com.zigocracy.sdk.zig.ast.ZigStructField
 import com.zigocracy.sdk.zig.ast.ZigStructLayout
 import com.zigocracy.sdk.zig.ast.ZigType
@@ -295,6 +296,31 @@ internal fun ZigAstBuilder.buildOpaqueType(ref: SyntaxRef): ZigType.Opaque {
 	}
 
 	return ZigType.Opaque(topLevelDocs, declarations, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildErrorSetType(ref: SyntaxRef): ZigType.ErrorSet {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.ErrorKeyword)
+	cursor.eat(TokenKind.LeftBrace)
+
+	val members = mutableListOf<ZigErrorSetMember>()
+	while (cursor.hasNext) {
+		val memberRef = cursor.takeNode(NodeKind.ErrorSetMember)
+		if (memberRef != null) {
+			buildErrorSetMember(memberRef)?.let(members::add)
+		} else {
+			cursor.next()
+		}
+	}
+
+	return ZigType.ErrorSet(members, ref.start, ref.width)
+}
+
+private fun ZigAstBuilder.buildErrorSetMember(ref: SyntaxRef): ZigErrorSetMember? {
+	val cursor = index.significantChildrenOf(ref)
+	val docs = cursor.takeDocComments()
+	val name = cursor.takeToken(TokenKind.Identifier)?.let(::decodeName) ?: return null
+	return ZigErrorSetMember(docs, name, ref.start, ref.width)
 }
 
 internal fun ZigAstBuilder.buildContainerDeclaration(ref: SyntaxRef): ZigDeclaration? = when (index.nodeKind(ref)) {

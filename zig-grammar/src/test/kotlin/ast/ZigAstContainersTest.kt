@@ -384,4 +384,44 @@ class ZigAstContainersTest {
 			assertEquals("x: u32", source.substring(diags[1].startOffset, diags[1].endOffset))
 		}
 	}
+
+	@Nested
+	inner class ErrorSets {
+
+		@Test
+		fun `projects empty and documented error sets`() {
+			val [emptyExpr, emptyDiags] = parseType("error{}")
+			assertTrue(emptyDiags.isEmpty())
+			assertTrue(assertInstanceOf<ZigType.ErrorSet>(emptyExpr).members.isEmpty())
+
+			val source = """
+				error {
+					/// Allocation failed
+					OutOfMemory,
+					@"custom error",
+				}
+			""".trimIndent()
+			val [expr, diags] = parseType(source)
+			assertTrue(diags.isEmpty())
+
+			val errorSet = assertInstanceOf<ZigType.ErrorSet>(expr)
+			assertEquals(2, errorSet.members.size)
+
+			val [m0, m1] = errorSet.members
+			assertEquals([" Allocation failed"], m0.docComments)
+			assertEquals("OutOfMemory", m0.name.text)
+			assertEquals("custom error", m1.name.text)
+			assertTrue(m1.name.isQuoted)
+		}
+
+		@Test
+		fun `skips malformed error set members while preserving valid ones`() {
+			val source = """error { @"a\x00b", Valid }"""
+			val [expr, diags] = parseType(source)
+
+			val errorSet = assertInstanceOf<ZigType.ErrorSet>(expr)
+			assertEquals([DiagnosticCode.ZigAstError.NullByteInIdentifier], diags.map { it.code })
+			assertEquals(["Valid"], errorSet.members.map { it.name.text })
+		}
+	}
 }

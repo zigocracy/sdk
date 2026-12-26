@@ -102,3 +102,14 @@ data class ZigUnionField(
 	override val startOffset: CodeUnits,
 	override val width: CodeUnits,
 ) : ZigNode
+
+/**
+ * A member of a [ZigType.ErrorSet], such as `OutOfMemory`.
+ */
+@JvmRecord
+data class ZigErrorSetMember(
+	val docComments: List<String>,
+	val name: ZigName,
+	override val startOffset: CodeUnits,
+	override val width: CodeUnits,
+) : ZigNode

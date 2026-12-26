@@ -171,6 +171,16 @@ sealed interface ZigType : ZigExpression {
 		override val startOffset: CodeUnits,
 		override val width: CodeUnits,
 	) : ZigType
+
+	/**
+	 * An `error { ... }` error set type.
+	 */
+	@JvmRecord
+	data class ErrorSet(
+		val members: List<ZigErrorSetMember>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType
 }
 
 /**
