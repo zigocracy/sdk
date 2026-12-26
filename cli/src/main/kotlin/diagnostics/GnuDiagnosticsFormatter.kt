@@ -3,6 +3,7 @@ package com.zigocracy.sdk.cli.diagnostics
 import com.github.ajalt.mordant.terminal.Terminal
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
 import com.zigocracy.sdk.engine.source.SourceFile
+import com.zigocracy.sdk.zig.ZigVersion
 import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
@@ -33,7 +34,8 @@ internal class GnuStreamPrinter(
 
 	override fun onDiagnosticFound(diagnostic: SyntaxDiagnostic, coordinates: LineMap.Coordinates) {
 		val severity = buildSeverity(diagnostic.code)
-		val presentation = EnglishDiagnosticLocalizer.localize(diagnostic.code)
+		// TODO: Pass the active workspace ZigVersion instead of LATEST_STABLE.
+		val presentation = EnglishDiagnosticLocalizer.localize(diagnostic.code, ZigVersion.LATEST_STABLE)
 
 		terminal.println("$path:${coordinates.line}:${coordinates.column}: $severity: ${presentation.message}")
 		terminal.println(buildSourceLine(lineIndex = coordinates.line - 1))

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.assertInstanceOf
 import java.math.BigDecimal
 import java.math.BigInteger
 import kotlin.text.unicode.CodePoint
@@ -43,23 +44,24 @@ class LiteralDecoderTest {
 			Triple("hex multi-byte UTF-8", """\xC3\xA9""".quoted(), "é"),
 			Triple("unicode escape", """\u{1F980}""".quoted(), "🦀"),
 		) { raw, expected ->
-			assertEquals(expected, LiteralDecoder.decodeString(raw))
+			assertEquals(StringDecodeResult.Ok(expected), LiteralDecoder.decodeString(raw))
 		}
 
 		@TestFactory
-		fun `returns null for malformed or non-UTF-8 strings`() = checkRejected(
-			"unterminated" to "\"unterminated",
-			"unknown escape" to """\q""".quoted(),
-			"short hex escape" to """\x4""".quoted(),
-			"signed hex escape" to """\x+1""".quoted(),
-			"non-hex escape" to """\xGG""".quoted(),
-			"empty unicode escape" to """\u{}""".quoted(),
-			"signed unicode escape" to """\u{+41}""".quoted(),
-			"surrogate unicode escape" to """\u{D800}""".quoted(),
-			"out-of-range unicode escape" to """\u{110000}""".quoted(),
-			"non-UTF-8 byte escape" to """\xFF""".quoted(),
-			decode = LiteralDecoder::decodeString,
-		)
+		fun `classifies malformed and non-UTF-8 strings`() = checkCases(
+			Triple("unterminated", "\"unterminated", StringDecodeResult.Malformed),
+			Triple("unknown escape", """\q""".quoted(), StringDecodeResult.Malformed),
+			Triple("short hex escape", """\x4""".quoted(), StringDecodeResult.Malformed),
+			Triple("signed hex escape", """\x+1""".quoted(), StringDecodeResult.Malformed),
+			Triple("non-hex escape", """\xGG""".quoted(), StringDecodeResult.Malformed),
+			Triple("empty unicode escape", """\u{}""".quoted(), StringDecodeResult.Malformed),
+			Triple("signed unicode escape", """\u{+41}""".quoted(), StringDecodeResult.Malformed),
+			Triple("surrogate unicode escape", """\u{D800}""".quoted(), StringDecodeResult.Malformed),
+			Triple("out-of-range unicode escape", """\u{110000}""".quoted(), StringDecodeResult.Malformed),
+			Triple("non-UTF-8 byte escape", """\xFF""".quoted(), StringDecodeResult.InvalidUtf8),
+		) { raw, expected ->
+			assertEquals(expected, LiteralDecoder.decodeString(raw))
+		}
 
 		@Test
 		fun `preserves arbitrary byte escapes in raw byte decoding`() {
@@ -71,9 +73,11 @@ class LiteralDecoderTest {
 
 		@TestFactory
 		fun `decodes quoted identifiers`() = checkCases(
-			Triple("empty", "@" + "".quoted(), ""),
-			Triple("hyphenated", "@" + "foo-bar".quoted(), "foo-bar"),
-			Triple("embedded NUL byte", "@" + """a\x00b""".quoted(), "a\u0000b"),
+			Triple("empty", "@" + "".quoted(), QuotedIdentifierResult.Ok("")),
+			Triple("hyphenated", "@" + "foo-bar".quoted(), QuotedIdentifierResult.Ok("foo-bar")),
+			Triple("embedded NUL byte", "@" + """a\x00b""".quoted(), QuotedIdentifierResult.NullByte),
+			Triple("invalid UTF-8", "@" + """\xFF""".quoted(), QuotedIdentifierResult.InvalidUtf8),
+			Triple("malformed escape", "@" + """\q""".quoted(), QuotedIdentifierResult.Malformed),
 		) { raw, expected ->
 			assertEquals(expected, LiteralDecoder.decodeQuotedIdentifier(raw))
 		}
@@ -160,26 +164,44 @@ class LiteralDecoderTest {
 			Triple("hex float with positive exponent", "0x1.fp3", BigDecimal("15.5")),
 			Triple("hex float without exponent", "0x1.8", BigDecimal("1.5")),
 			Triple("hex float with negative exponent", "0x1p-2", BigDecimal("0.25")),
+			Triple("hex float with trailing zero bits", "0x1.0p0", BigDecimal.ONE),
 			Triple("hex float zero", "0x0.0p0", BigDecimal.ZERO),
 		) { raw, expected ->
-			val decoded = LiteralDecoder.decodeFloat(raw)
-			assertEquals(0, expected.compareTo(decoded), "Expected $expected, got $decoded")
+			val decoded = assertInstanceOf<FloatDecodeResult.Ok>(LiteralDecoder.decodeFloat(raw))
+			assertEquals(0, expected.compareTo(decoded.value), "Expected $expected, got ${decoded.value}")
+		}
+
+		@Test
+		fun `decodes smallest f128 subnormal hex float without trailing zeros`() {
+			val decoded = assertInstanceOf<FloatDecodeResult.Ok>(LiteralDecoder.decodeFloat("0x1p-16494"))
+			assertEquals(16494, decoded.value.scale())
+			assertEquals(BigInteger.valueOf(5).pow(16494), decoded.value.unscaledValue())
 		}
 
 		@TestFactory
-		fun `returns null for malformed floats and unsupported bases`() = checkRejected(
-			"empty" to "",
-			"non-numeric" to "not_a_float",
-			"NaN identifier" to "NaN",
-			"Infinity identifier" to "Infinity",
-			"leading minus" to "-3.14",
-			"Java f suffix" to "1.0f",
-			"Java d suffix" to "1.0d",
-			"binary float" to "0b1.1",
-			"octal float" to "0o7.7",
-			"hex float double dot" to "0x1.2.3p0",
-			"hex float missing exponent digits" to "0x1p",
-			decode = LiteralDecoder::decodeFloat,
-		)
+		fun `classifies out-of-range float exponents separately from malformed floats`() = checkCases(
+			Triple("hex exponent beyond limit", "0x1p100001", FloatDecodeResult.ExponentOutOfRange),
+			Triple("hex negative exponent beyond limit", "0x1p-100001", FloatDecodeResult.ExponentOutOfRange),
+			Triple("decimal exponent overflowing scale", "1e10000000000", FloatDecodeResult.ExponentOutOfRange),
+		) { raw, expected ->
+			assertEquals(expected, LiteralDecoder.decodeFloat(raw))
+		}
+
+		@TestFactory
+		fun `returns Malformed for invalid floats and unsupported bases`() = checkCases(
+			Triple("empty", "", FloatDecodeResult.Malformed),
+			Triple("non-numeric", "not_a_float", FloatDecodeResult.Malformed),
+			Triple("NaN identifier", "NaN", FloatDecodeResult.Malformed),
+			Triple("Infinity identifier", "Infinity", FloatDecodeResult.Malformed),
+			Triple("leading minus", "-3.14", FloatDecodeResult.Malformed),
+			Triple("Java f suffix", "1.0f", FloatDecodeResult.Malformed),
+			Triple("Java d suffix", "1.0d", FloatDecodeResult.Malformed),
+			Triple("binary float", "0b1.1", FloatDecodeResult.Malformed),
+			Triple("octal float", "0o7.7", FloatDecodeResult.Malformed),
+			Triple("hex float double dot", "0x1.2.3p0", FloatDecodeResult.Malformed),
+			Triple("hex float missing exponent digits", "0x1p", FloatDecodeResult.Malformed),
+		) { raw, expected ->
+			assertEquals(expected, LiteralDecoder.decodeFloat(raw))
+		}
 	}
 }

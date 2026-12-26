@@ -1,5 +1,7 @@
 package com.zigocracy.sdk.zig.diagnostics
 
+import com.zigocracy.sdk.zig.ZigVersion
+
 /**
  * Human-readable text for a single [DiagnosticCode].
  *
@@ -27,5 +29,5 @@ data class DiagnosticPresentation(
  *   deduplication.
  */
 interface DiagnosticLocalizer {
-	fun localize(code: DiagnosticCode): DiagnosticPresentation
+	fun localize(code: DiagnosticCode, zigVersion: ZigVersion): DiagnosticPresentation
 }

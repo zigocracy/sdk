@@ -1,6 +1,7 @@
 package com.zigocracy.sdk.lsp.analysis
 
 import com.zigocracy.sdk.engine.parse.ParsedFile
+import com.zigocracy.sdk.zig.ZigVersion
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticPresentation
 import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
 import org.eclipse.lsp4j.*
@@ -25,7 +26,8 @@ internal class LspDiagnosticCollector(
 			val tokenRange = Range(startPos, endPos)
 
 			val lspSeverity = mapSeverity(diag.code.severity)
-			val presentation = EnglishDiagnosticLocalizer.localize(diag.code)
+			// TODO: Pass the active workspace ZigVersion instead of LATEST_STABLE.
+			val presentation = EnglishDiagnosticLocalizer.localize(diag.code, ZigVersion.LATEST_STABLE)
 
 			val diagnostic = if (supportsRelatedInformation) {
 				encodeWithRelatedInformation(tokenRange, lspSeverity, presentation, uri)

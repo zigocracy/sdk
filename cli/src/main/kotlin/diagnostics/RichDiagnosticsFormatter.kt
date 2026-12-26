@@ -6,6 +6,7 @@ import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.widgets.Panel
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
 import com.zigocracy.sdk.engine.source.SourceFile
+import com.zigocracy.sdk.zig.ZigVersion
 import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
 import com.zigocracy.sdk.zig.syntax.SyntaxStream
@@ -36,7 +37,8 @@ internal class RichStreamPrinter(
 
 	override fun onDiagnosticFound(diagnostic: SyntaxDiagnostic, coordinates: LineMap.Coordinates) {
 		val severity = buildSeverity(diagnostic.code)
-		val presentation = EnglishDiagnosticLocalizer.localize(diagnostic.code)
+		// TODO: Pass the active workspace ZigVersion instead of LATEST_STABLE.
+		val presentation = EnglishDiagnosticLocalizer.localize(diagnostic.code, ZigVersion.LATEST_STABLE)
 
 		terminal.println("$severity: ${presentation.message}")
 		buildNote(presentation.note)?.let { note ->

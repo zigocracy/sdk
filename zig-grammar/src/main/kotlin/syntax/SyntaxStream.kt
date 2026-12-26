@@ -85,6 +85,12 @@ class SyntaxStream(
 	 * Creates a new [SyntaxStreamCursor] positioned at the root node of this stream.
 	 */
 	fun cursor(): SyntaxStreamCursor = SyntaxStreamCursor(this)
+
+	/**
+	 * Builds a [SyntaxStreamIndex] with precomputed [CodeUnits] spans, parent links, and forward
+	 * child cursors over this stream.
+	 */
+	fun index(): SyntaxStreamIndex = SyntaxStreamIndex.build(this)
 }
 
 /**

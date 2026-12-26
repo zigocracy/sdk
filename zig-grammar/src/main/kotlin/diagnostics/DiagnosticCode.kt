@@ -95,4 +95,60 @@ sealed interface DiagnosticCode {
 
 		data object InvalidUtf8String : ZonError
 	}
+
+	/**
+	 * Diagnostics reported when projecting a parsed Zig
+	 * [SyntaxStream][com.zigocracy.sdk.zig.syntax.SyntaxStream] into the Zig AST.
+	 */
+	sealed interface ZigAstError : DiagnosticCode {
+		override val severity: DiagnosticSeverity get() = DiagnosticSeverity.Error
+
+		data object NullByteInIdentifier : ZigAstError
+
+		data object InvalidUtf8Identifier : ZigAstError
+
+		data object FloatExponentOutOfRange : ZigAstError
+
+		data object FnTypeNamed : ZigAstError
+
+		data object FnTypeAlignment : ZigAstError
+
+		data object FnTypeAddrSpace : ZigAstError
+
+		data object FnTypeLinkSection : ZigAstError
+
+		data object FnTypeInferredErrorSet : ZigAstError
+
+		data object StructBackingType : ZigAstError
+
+		data object OpaqueLayout : ZigAstError
+
+		data object OpaqueField : ZigAstError
+
+		data object EnumLayout : ZigAstError
+
+		data object EnumFieldMissingName : ZigAstError
+
+		data object EnumFieldWithType : ZigAstError
+
+		data object EnumFieldWithAlignment : ZigAstError
+
+		data object EnumFieldComptime : ZigAstError
+
+		data object DuplicateNonExhaustiveEnumMarker : ZigAstError
+
+		data object NonExhaustiveEnumMarkerValue : ZigAstError
+
+		data object NonExhaustiveEnumMarkerNotLast : ZigAstError
+
+		data object UnionTagWithLayout : ZigAstError
+
+		data object UnionFieldMissingName : ZigAstError
+
+		data object UnionFieldComptime : ZigAstError
+
+		data object MixedInitializerEntries : ZigAstError
+
+		data object MultipleAsmClobbers : ZigAstError
+	}
 }
