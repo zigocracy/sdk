@@ -229,6 +229,124 @@ class ZigAstContainersTest {
 	}
 
 	@Nested
+	inner class Unions {
+
+		@Test
+		fun `projects bare, explicitly tagged, and auto-enum unions with fields and declarations`() {
+			val bareSource = """
+				union {
+					//! Bare union
+					/// Integer arm
+					int: i32 align(4),
+					none,
+					pub fn tag() void {}
+				}
+			""".trimIndent()
+			val [bareExpr, bareDiags] = parseType(bareSource)
+			assertTrue(bareDiags.isEmpty())
+			val bare = assertInstanceOf<ZigType.Union>(bareExpr)
+			assertEquals([" Bare union"], bare.topLevelDocComments)
+			assertEquals(ZigUnionLayout.Auto(null), bare.layout)
+			assertNull(bare.tag)
+			assertNull(bare.backingType)
+			assertEquals(2, bare.fields.size)
+			assertEquals(1, bare.declarations.size)
+
+			val [intField, noneField] = bare.fields
+			assertEquals([" Integer arm"], intField.docComments)
+			assertEquals("int", intField.name.text)
+			assertEquals("i32", assertInstanceOf<ZigExpression.Reference>(intField.type).name.text)
+			assertNotNull(intField.alignment)
+			assertNull(intField.tagValue)
+
+			assertEquals("none", noneField.name.text)
+			assertNull(noneField.type)
+			assertNull(noneField.tagValue)
+
+			val explicitSource = "union(Tag) { a: u8, b: u16 }"
+			val [explicitExpr, explicitDiags] = parseType(explicitSource)
+			assertTrue(explicitDiags.isEmpty())
+			val explicit = assertInstanceOf<ZigType.Union>(explicitExpr)
+			val explicitTag = assertInstanceOf<ZigUnionTag.Explicit>(explicit.tag)
+			assertEquals("(Tag)", explicitTag.text(explicitSource))
+			assertEquals("Tag", assertInstanceOf<ZigExpression.Reference>(explicitTag.expression).name.text)
+
+			val autoEnumSource = "union(enum(u8)) { a: i32 = 1, b = 2 }"
+			val [autoEnumExpr, autoEnumDiags] = parseType(autoEnumSource)
+			assertTrue(autoEnumDiags.isEmpty())
+			val autoEnum = assertInstanceOf<ZigType.Union>(autoEnumExpr)
+			val autoTag = assertInstanceOf<ZigUnionTag.AutoEnum>(autoEnum.tag)
+			assertEquals("(enum(u8))", autoTag.text(autoEnumSource))
+			assertEquals("u8", assertInstanceOf<ZigExpression.Reference>(autoTag.backingType).name.text)
+			assertEquals(BigInteger.ONE, assertInstanceOf<ZigIntLiteral>(autoEnum.fields[0].tagValue).value)
+			assertNull(autoEnum.fields[1].type)
+			assertEquals(BigInteger.TWO, assertInstanceOf<ZigIntLiteral>(autoEnum.fields[1].tagValue).value)
+		}
+
+		@Test
+		fun `projects extern and bitpack union layouts`() {
+			val externSource = "extern union { a: u32, b: f32 }"
+			val [externExpr, externDiags] = parseType(externSource)
+			assertTrue(externDiags.isEmpty())
+			val externUnion = assertInstanceOf<ZigType.Union>(externExpr)
+			assertEquals("extern", assertInstanceOf<ZigUnionLayout.Extern>(externUnion.layout).text(externSource))
+			assertNull(externUnion.tag)
+			assertNull(externUnion.backingType)
+
+			val bitpackPlain = assertInstanceOf<ZigType.Union>(parseType("packed union { a: u8, b: i8 }").first)
+			assertInstanceOf<ZigUnionLayout.Bitpack>(bitpackPlain.layout)
+			assertNull(bitpackPlain.backingType)
+
+			val bitpackBackedSource = "bitpack union(u32) { a: u32, b: f32 }"
+			val [bitpackExpr, bitpackDiags] = parseType(bitpackBackedSource)
+			assertTrue(bitpackDiags.isEmpty())
+			val bitpackUnion = assertInstanceOf<ZigType.Union>(bitpackExpr)
+			assertEquals("bitpack", assertInstanceOf<ZigUnionLayout.Bitpack>(bitpackUnion.layout).text(bitpackBackedSource))
+			assertEquals("u32", assertInstanceOf<ZigExpression.Reference>(bitpackUnion.backingType).name.text)
+			assertNull(bitpackUnion.tag)
+		}
+
+		@Test
+		fun `reports UnionTagWithLayout on extern union tags and bitpack enum tags`() {
+			for ([source, expectedSpan] in [
+				"extern union(Tag) { a: u32 }" to "(Tag)",
+				"extern union(enum) { a: u32 }" to "(enum)",
+				"bitpack union(enum) { a: u32 }" to "(enum)",
+				"packed union(enum(u8)) { a: u8 }" to "(enum(u8))",
+			]) {
+				val [expr, diags] = parseType(source)
+				val unionType = assertInstanceOf<ZigType.Union>(expr)
+				assertEquals([DiagnosticCode.ZigAstError.UnionTagWithLayout], diags.map { it.code })
+				assertEquals(expectedSpan, source.substring(diags.single().startOffset, diags.single().endOffset))
+				assertEquals(1, unionType.fields.size)
+			}
+		}
+
+		@Test
+		fun `reports UnionFieldComptime and UnionFieldMissingName while preserving valid fields`() {
+			val source = "union { comptime a: u8, *u8, _: u16 }"
+			val [expr, diags] = parseType(source)
+
+			val unionType = assertInstanceOf<ZigType.Union>(expr)
+			assertEquals(
+				[
+					DiagnosticCode.ZigAstError.UnionFieldComptime,
+					DiagnosticCode.ZigAstError.UnionFieldMissingName,
+					DiagnosticCode.ZigAstError.UnionFieldMissingName,
+				],
+				diags.map { it.code },
+			)
+			assertEquals("comptime", source.substring(diags[0].startOffset, diags[0].endOffset))
+			assertEquals("*u8", source.substring(diags[1].startOffset, diags[1].endOffset))
+			assertEquals("_", source.substring(diags[2].startOffset, diags[2].endOffset))
+
+			val field = unionType.fields.single()
+			assertEquals("a", field.name.text)
+			assertEquals("u8", assertInstanceOf<ZigExpression.Reference>(field.type).name.text)
+		}
+	}
+
+	@Nested
 	inner class Opaques {
 
 		@Test

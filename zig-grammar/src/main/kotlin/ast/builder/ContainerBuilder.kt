@@ -7,6 +7,9 @@ import com.zigocracy.sdk.zig.ast.ZigErrorDeclaration
 import com.zigocracy.sdk.zig.ast.ZigStructField
 import com.zigocracy.sdk.zig.ast.ZigStructLayout
 import com.zigocracy.sdk.zig.ast.ZigType
+import com.zigocracy.sdk.zig.ast.ZigUnionField
+import com.zigocracy.sdk.zig.ast.ZigUnionLayout
+import com.zigocracy.sdk.zig.ast.ZigUnionTag
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxChildCursor
@@ -166,6 +169,108 @@ private fun ZigAstBuilder.buildEnumField(ref: SyntaxRef): EnumFieldEntry? {
 			EnumFieldEntry.Field(ZigEnumField(docs, name, value, ref.start, ref.width))
 		}
 		else -> null
+	}
+}
+
+internal fun ZigAstBuilder.buildUnionType(ref: SyntaxRef): ZigType.Union {
+	val cursor = index.significantChildrenOf(ref)
+	val layoutToken = cursor.takeLayoutToken()
+	cursor.eat(TokenKind.UnionKeyword)
+
+	val tagRef = cursor.takeNode(NodeKind.UnionTag)
+	val layout: ZigUnionLayout = when (layoutToken?.let(index::tokenKind)) {
+		null -> ZigUnionLayout.Auto(tagRef?.let(::buildUnionTag))
+		TokenKind.ExternKeyword -> {
+			if (tagRef != null) {
+				report(DiagnosticCode.ZigAstError.UnionTagWithLayout, tagRef.start, tagRef.width)
+			}
+			ZigUnionLayout.Extern(layoutToken.start, layoutToken.width)
+		}
+		TokenKind.PackedKeyword, TokenKind.BitpackKeyword -> {
+			val backingType = if (tagRef != null) {
+				val tagCursor = index.significantChildrenOf(tagRef)
+				tagCursor.eat(TokenKind.LeftParen)
+				if (tagCursor.peekToken() == TokenKind.EnumKeyword) {
+					report(DiagnosticCode.ZigAstError.UnionTagWithLayout, tagRef.start, tagRef.width)
+					null
+				} else {
+					tagCursor.takeExpressionOrError(tagRef.end)
+				}
+			} else {
+				null
+			}
+			ZigUnionLayout.Bitpack(backingType, layoutToken.start, layoutToken.width)
+		}
+		else -> ZigUnionLayout.Auto(tagRef?.let(::buildUnionTag))
+	}
+
+	cursor.eat(TokenKind.LeftBrace)
+	val topLevelDocs = mutableListOf<String>()
+	val fields = mutableListOf<ZigUnionField>()
+	val declarations = mutableListOf<ZigDeclaration>()
+	while (cursor.hasNext) {
+		val child = cursor.next()!!
+		when (index.kind(child)) {
+			TokenKind.TopLevelDocComment -> topLevelDocs.add(stripDocComment(child, "//!"))
+			NodeKind.ContainerField -> buildUnionField(child)?.let(fields::add)
+			else -> buildContainerDeclaration(child)?.let(declarations::add)
+		}
+	}
+
+	return ZigType.Union(topLevelDocs, layout, fields, declarations, ref.start, ref.width)
+}
+
+private fun ZigAstBuilder.buildUnionTag(ref: SyntaxRef): ZigUnionTag {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.LeftParen)
+	return if (cursor.eat(TokenKind.EnumKeyword)) {
+		val backingType = cursor.takeNode(NodeKind.BackingType)?.let(::buildClauseExpression)
+		ZigUnionTag.AutoEnum(backingType, ref.start, ref.width)
+	} else {
+		ZigUnionTag.Explicit(cursor.takeExpressionOrError(ref.end), ref.start, ref.width)
+	}
+}
+
+private fun ZigAstBuilder.buildUnionField(ref: SyntaxRef): ZigUnionField? {
+	val cursor = index.significantChildrenOf(ref)
+	val docs = cursor.takeDocComments()
+	val comptimeToken = cursor.takeToken(TokenKind.ComptimeKeyword)
+	if (comptimeToken != null) {
+		report(DiagnosticCode.ZigAstError.UnionFieldComptime, comptimeToken.start, comptimeToken.width)
+	}
+
+	when (cursor.peekToken()) {
+		TokenKind.Identifier -> {
+			val nameToken = cursor.next()!!
+			cursor.eat(TokenKind.Colon)
+			val type = cursor.takeExpressionOrError(ref.end)
+			val alignment = cursor.takeNode(NodeKind.Alignment)?.let(::buildAlignment)
+			val tagValue = cursor.takeExpressionAfter(TokenKind.Assign)
+			val name = decodeName(nameToken) ?: return null
+			return ZigUnionField(docs, name, type, alignment, tagValue, ref.start, ref.width)
+		}
+		TokenKind.BlankIdentifier -> {
+			val blankToken = cursor.next()!!
+			report(DiagnosticCode.ZigAstError.UnionFieldMissingName, blankToken.start, blankToken.width)
+			return null
+		}
+		else -> {
+			val exprRef = if (cursor.peekNode() != NodeKind.Alignment) cursor.takeNode() else null
+			val innerToken = if (exprRef != null && index.nodeKind(exprRef) == NodeKind.IdentifierExpression) {
+				index.significantChildrenOf(exprRef).next()
+			} else {
+				null
+			}
+			if (innerToken != null && index.tokenKind(innerToken) == TokenKind.Identifier) {
+				val alignment = cursor.takeNode(NodeKind.Alignment)?.let(::buildAlignment)
+				val tagValue = cursor.takeExpressionAfter(TokenKind.Assign)
+				val name = decodeName(innerToken) ?: return null
+				return ZigUnionField(docs, name, type = null, alignment, tagValue, ref.start, ref.width)
+			}
+			val errSpan = exprRef ?: ref
+			report(DiagnosticCode.ZigAstError.UnionFieldMissingName, errSpan.start, errSpan.width)
+			return null
+		}
 	}
 }
 

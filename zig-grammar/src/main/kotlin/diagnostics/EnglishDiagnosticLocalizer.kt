@@ -285,6 +285,11 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			help = "Move `_` after all named enum fields.",
 		)
 
+		DiagnosticCode.ZigAstError.UnionTagWithLayout -> DiagnosticPresentation(
+			message = "Union with a layout modifier cannot have a tag type",
+			help = "Remove `extern` or `${bitpackKeyword(zigVersion)}`, or remove the tag type.",
+		)
+
 		DiagnosticCode.ZigAstError.UnionFieldMissingName -> DiagnosticPresentation(
 			message = "Union field is missing a name",
 			help = "Give this union field a name, for example `int: i32`.",

@@ -141,6 +141,8 @@ sealed interface DiagnosticCode {
 
 		data object NonExhaustiveEnumMarkerNotLast : ZigAstError
 
+		data object UnionTagWithLayout : ZigAstError
+
 		data object UnionFieldMissingName : ZigAstError
 
 		data object UnionFieldComptime : ZigAstError

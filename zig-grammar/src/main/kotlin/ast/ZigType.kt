@@ -125,6 +125,43 @@ sealed interface ZigType : ZigExpression {
 	}
 
 	/**
+	 * A `union { ... }` container type.
+	 */
+	@JvmRecord
+	data class Union(
+		val topLevelDocComments: List<String>,
+		val layout: ZigUnionLayout,
+		val fields: List<ZigUnionField>,
+		val declarations: List<ZigDeclaration>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType {
+		/**
+		 * Tag specification of this union, such as `(enum)` or `(Tag)`.
+		 *
+		 * Evaluates to `null` if:
+		 * - this union is untagged, or
+		 * - [layout] is not [ZigUnionLayout.Auto].
+		 *
+		 * Match on [layout] to distinguish the two cases.
+		 */
+		val tag: ZigUnionTag?
+			get() = (layout as? ZigUnionLayout.Auto)?.tag
+
+		/**
+		 * Backing integer type of this union, such as `u32` in `bitpack union(u32)`.
+		 *
+		 * Evaluates to `null` if:
+		 * - no backing type was written, or
+		 * - [layout] is not [ZigUnionLayout.Bitpack].
+		 *
+		 * Match on [layout] to distinguish the two cases.
+		 */
+		val backingType: ZigExpression?
+			get() = (layout as? ZigUnionLayout.Bitpack)?.backingType
+	}
+
+	/**
 	 * An `opaque { ... }` container type.
 	 */
 	@JvmRecord
