@@ -92,6 +92,46 @@ internal fun ZigAstBuilder.buildIfExpression(ref: SyntaxRef): ZigControlFlow.If 
 	)
 }
 
+internal fun ZigAstBuilder.buildWhileExpression(ref: SyntaxRef): ZigControlFlow.While {
+	val cursor = index.significantChildrenOf(ref)
+	val label = cursor.takeNode(NodeKind.LabelDeclaration)?.let(::buildLabelName)
+	val isInline = cursor.eat(TokenKind.InlineKeyword)
+	cursor.eat(TokenKind.WhileKeyword)
+	cursor.eat(TokenKind.LeftParen)
+	val condition = cursor.takeExpressionOrError(ref.start)
+	cursor.eat(TokenKind.RightParen)
+	val payload = cursor.takeNode(NodeKind.Payload)?.let(::buildSingleCapturePayload)
+	val continueExpression = cursor.takeNode(NodeKind.ContinueClause)?.let(::buildContinueClause)
+	val body = takeBranchExpressionOrError(cursor, ref.end)
+
+	var elsePayload: ZigIdentifier? = null
+	var elseBranch: ZigExpression? = null
+	if (cursor.eat(TokenKind.ElseKeyword)) {
+		elsePayload = cursor.takeNode(NodeKind.Payload)?.let(::buildSingleIdentifierPayload)
+		elseBranch = takeBranchExpressionOrError(cursor, ref.end)
+	}
+
+	return ZigControlFlow.While(
+		label = label,
+		isInline = isInline,
+		condition = condition,
+		payload = payload,
+		continueExpression = continueExpression,
+		body = body,
+		elsePayload = elsePayload,
+		elseBranch = elseBranch,
+		startOffset = ref.start,
+		width = ref.width,
+	)
+}
+
+private fun ZigAstBuilder.buildContinueClause(ref: SyntaxRef): ZigExpression {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.Colon)
+	cursor.eat(TokenKind.LeftParen)
+	return cursor.takeExpressionOrError(ref.end)
+}
+
 internal fun ZigAstBuilder.buildSingleCapturePayload(ref: SyntaxRef): ZigCapture? {
 	val cursor = index.significantChildrenOf(ref)
 	cursor.eat(TokenKind.BitwiseOr)

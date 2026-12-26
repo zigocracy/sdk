@@ -115,4 +115,40 @@ class ZigAstControlFlowTest {
 			assertInstanceOf<ZigExpression.Error>(brokenIf.elseBranch)
 		}
 	}
+
+	@Nested
+	inner class Whiles {
+
+		@Test
+		fun `projects simple while loop and labeled inline while with continue and else clauses`() {
+			val [simpleExpr, simpleDiags] = parseBodyStatement("while (running) tick();")
+			assertTrue(simpleDiags.isEmpty())
+			val simple = assertInstanceOf<ZigControlFlow.While>(simpleExpr)
+			assertNull(simple.label)
+			assertFalse(simple.isInline)
+			assertEquals("running", assertInstanceOf<ZigExpression.Reference>(simple.condition).name.text)
+			assertNull(simple.payload)
+			assertNull(simple.continueExpression)
+			assertInstanceOf<ZigExpression.Call>(simple.body)
+			assertNull(simple.elsePayload)
+			assertNull(simple.elseBranch)
+
+			val fullSource = "outer: inline while (iter.next()) |*item| : (i += 1) { use(item); } else |err| log(err);"
+			val [fullExpr, fullDiags] = parseBodyStatement(fullSource)
+			assertTrue(fullDiags.isEmpty())
+			val full = assertInstanceOf<ZigControlFlow.While>(fullExpr)
+			assertEquals("outer", full.label?.text)
+			assertTrue(full.isInline)
+			assertInstanceOf<ZigExpression.Call>(full.condition)
+
+			val payload = assertInstanceOf<ZigCapture>(full.payload)
+			assertTrue(payload.isPointer)
+			assertEquals("item", assertInstanceOf<ZigName>(payload.identifier).text)
+
+			assertInstanceOf<ZigExpression.CompoundAssignment>(full.continueExpression)
+			assertEquals(1, assertInstanceOf<ZigBlock>(full.body).statements.size)
+			assertEquals("err", assertInstanceOf<ZigName>(full.elsePayload).text)
+			assertInstanceOf<ZigExpression.Call>(full.elseBranch)
+		}
+	}
 }

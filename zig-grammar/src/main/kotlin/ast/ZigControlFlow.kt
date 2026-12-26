@@ -36,4 +36,28 @@ sealed interface ZigControlFlow : ZigExpression {
 			}
 		}
 	}
+
+	/**
+	 * A `[label:] [inline] while (cond) [|*x|] [: (step)] body [else [|e|] elseBranch]` loop.
+	 */
+	@JvmRecord
+	data class While(
+		val label: ZigName?,
+		val isInline: Boolean,
+		val condition: ZigExpression,
+		val payload: ZigCapture?,
+		/** Continue expression (`: (i += 1)`), or `null` if omitted. */
+		val continueExpression: ZigExpression?,
+		val body: ZigExpression,
+		val elsePayload: ZigIdentifier?,
+		val elseBranch: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigControlFlow {
+		init {
+			require(elsePayload == null || elseBranch != null) {
+				"elsePayload requires a non-null elseBranch"
+			}
+		}
+	}
 }
