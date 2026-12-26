@@ -75,6 +75,78 @@ sealed interface ZigControlFlow : ZigExpression {
 		override val startOffset: CodeUnits,
 		override val width: CodeUnits,
 	) : ZigControlFlow
+
+	/**
+	 * A `[label:] switch (target) { prongs... }` expression.
+	 */
+	@JvmRecord
+	data class Switch(
+		val label: ZigName?,
+		val target: ZigExpression,
+		val prongs: List<ZigSwitchProng>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigControlFlow
+}
+
+/**
+ * A single arm inside a [ZigControlFlow.Switch], such as `inline a, b...c => |*v, tag| body`.
+ */
+@JvmRecord
+data class ZigSwitchProng(
+	val isInline: Boolean,
+	val cases: ZigSwitchCases,
+	val captures: List<ZigCapture>,
+	val body: ZigExpression,
+	override val startOffset: CodeUnits,
+	override val width: CodeUnits,
+) : ZigNode
+
+/**
+ * Match selector of a [ZigSwitchProng]: either `else` or one or more case items.
+ */
+sealed interface ZigSwitchCases {
+	/** Default `else` prong. */
+	@JvmRecord
+	data class Else(
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigSwitchCases, ZigNode
+
+	/** Explicit list of match items (`1, 2...5, _`). */
+	@JvmRecord
+	data class Items(
+		val items: List<ZigSwitchItem>,
+	) : ZigSwitchCases
+}
+
+/**
+ * A single case item inside [ZigSwitchCases.Items].
+ */
+sealed interface ZigSwitchItem : ZigNode {
+	@JvmRecord
+	data class Value(
+		val expression: ZigExpression,
+	) : ZigSwitchItem {
+		override val startOffset: CodeUnits get() = expression.startOffset
+		override val width: CodeUnits get() = expression.width
+	}
+
+	/** Inclusive range (`start...end`). */
+	@JvmRecord
+	data class Range(
+		val start: ZigExpression,
+		val end: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigSwitchItem
+
+	/** Non-exhaustive enum catch-all (`_`). */
+	@JvmRecord
+	data class NonExhaustive(
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigSwitchItem
 }
 
 /**

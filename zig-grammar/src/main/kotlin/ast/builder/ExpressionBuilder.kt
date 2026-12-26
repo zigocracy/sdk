@@ -49,6 +49,7 @@ internal fun ZigAstBuilder.buildExpression(ref: SyntaxRef): ZigExpression = when
 	NodeKind.IfExpression -> buildIfExpression(ref)
 	NodeKind.WhileExpression -> buildWhileExpression(ref)
 	NodeKind.ForExpression -> buildForExpression(ref)
+	NodeKind.SwitchExpression -> buildSwitchExpression(ref)
 	NodeKind.Block -> buildBlock(ref)
 	NodeKind.PlaceholderExpression -> ZigExpression.Error(ref.start, ref.width)
 	else -> ZigExpression.Error(ref.start, ref.width)

@@ -1,5 +1,6 @@
 package com.zigocracy.sdk.zig.ast.builder
 
+import com.zigocracy.sdk.zig.ast.ZigBlank
 import com.zigocracy.sdk.zig.ast.ZigBlock
 import com.zigocracy.sdk.zig.ast.ZigCapture
 import com.zigocracy.sdk.zig.ast.ZigControlFlow
@@ -8,6 +9,9 @@ import com.zigocracy.sdk.zig.ast.ZigForInput
 import com.zigocracy.sdk.zig.ast.ZigIdentifier
 import com.zigocracy.sdk.zig.ast.ZigName
 import com.zigocracy.sdk.zig.ast.ZigStatement
+import com.zigocracy.sdk.zig.ast.ZigSwitchCases
+import com.zigocracy.sdk.zig.ast.ZigSwitchItem
+import com.zigocracy.sdk.zig.ast.ZigSwitchProng
 import com.zigocracy.sdk.zig.syntax.NodeKind
 import com.zigocracy.sdk.zig.syntax.SyntaxChildCursor
 import com.zigocracy.sdk.zig.syntax.SyntaxRef
@@ -195,6 +199,57 @@ internal fun ZigAstBuilder.buildCaptureListPayload(ref: SyntaxRef): List<ZigCapt
 		}
 	}
 	return captures
+}
+
+internal fun ZigAstBuilder.buildSwitchExpression(ref: SyntaxRef): ZigControlFlow.Switch {
+	val cursor = index.significantChildrenOf(ref)
+	val label = cursor.takeNode(NodeKind.LabelDeclaration)?.let(::buildLabelName)
+	cursor.eat(TokenKind.SwitchKeyword)
+	cursor.eat(TokenKind.LeftParen)
+	val target = cursor.takeExpressionOrError(ref.start)
+	cursor.eat(TokenKind.RightParen)
+	cursor.eat(TokenKind.LeftBrace)
+	val prongs = cursor.mapNodes(NodeKind.SwitchProng, ::buildSwitchProng)
+	return ZigControlFlow.Switch(label, target, prongs, ref.start, ref.width)
+}
+
+private fun ZigAstBuilder.buildSwitchProng(ref: SyntaxRef): ZigSwitchProng {
+	val cursor = index.significantChildrenOf(ref)
+	val isInline = cursor.eat(TokenKind.InlineKeyword)
+	val elseToken = cursor.takeToken(TokenKind.ElseKeyword)
+	val cases: ZigSwitchCases = if (elseToken != null) {
+		ZigSwitchCases.Else(elseToken.start, elseToken.width)
+	} else {
+		val items = mutableListOf<ZigSwitchItem>()
+		while (cursor.hasNext && cursor.peekToken() != TokenKind.FatArrow) {
+			val node = cursor.takeNode()
+			if (node != null) {
+				items.add(buildSwitchItem(node))
+			} else {
+				cursor.next()
+			}
+		}
+		ZigSwitchCases.Items(items)
+	}
+	cursor.eat(TokenKind.FatArrow)
+	val captures = cursor.takeNode(NodeKind.Payload)?.let(::buildCaptureListPayload) ?: emptyList()
+	val body = cursor.takeExpressionOrError(ref.end)
+	return ZigSwitchProng(isInline, cases, captures, body, ref.start, ref.width)
+}
+
+private fun ZigAstBuilder.buildSwitchItem(ref: SyntaxRef): ZigSwitchItem {
+	if (index.nodeKind(ref) == NodeKind.SwitchRange) {
+		val cursor = index.significantChildrenOf(ref)
+		val start = cursor.takeExpressionOrError(ref.start)
+		cursor.eat(TokenKind.Ellipsis)
+		val end = cursor.takeExpressionOrError(ref.end)
+		return ZigSwitchItem.Range(start, end, ref.start, ref.width)
+	}
+	val expr = buildExpression(ref)
+	if (expr is ZigBlank) {
+		return ZigSwitchItem.NonExhaustive(expr.startOffset, expr.width)
+	}
+	return ZigSwitchItem.Value(expr)
 }
 
 internal fun ZigAstBuilder.buildSingleCapturePayload(ref: SyntaxRef): ZigCapture? {

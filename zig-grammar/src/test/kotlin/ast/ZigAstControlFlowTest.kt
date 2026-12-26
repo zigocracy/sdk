@@ -192,4 +192,64 @@ class ZigAstControlFlowTest {
 			assertInstanceOf<ZigExpression.Call>(forLoop.elseBranch)
 		}
 	}
+
+	@Nested
+	inner class Switches {
+
+		@Test
+		fun `projects labeled switch with multi-item, range, non-exhaustive, and inline prongs`() {
+			val source = """
+				sw: switch (value) {
+					.a, 1...5 => |*payload, tag| handle(payload, tag),
+					_ => fallback(),
+					inline else => |v| comptimeHandle(v),
+				}
+			""".trimIndent()
+
+			val [expr, diags] = parseExpr(source)
+			assertTrue(diags.isEmpty())
+
+			val sw = assertInstanceOf<ZigControlFlow.Switch>(expr)
+			assertEquals("sw", sw.label?.text)
+			assertEquals("value", assertInstanceOf<ZigExpression.Reference>(sw.target).name.text)
+			assertEquals(3, sw.prongs.size)
+
+			val [p0, p1, p2] = sw.prongs
+			assertFalse(p0.isInline)
+			val p0Items = assertInstanceOf<ZigSwitchCases.Items>(p0.cases).items
+			assertEquals(2, p0Items.size)
+			assertEquals(
+				"a",
+				assertInstanceOf<ZigExpression.DotIdentifier>(assertInstanceOf<ZigSwitchItem.Value>(p0Items[0]).expression).name?.text,
+			)
+			val range = assertInstanceOf<ZigSwitchItem.Range>(p0Items[1])
+			assertInstanceOf<ZigIntLiteral>(range.start)
+			assertInstanceOf<ZigIntLiteral>(range.end)
+			assertEquals(2, p0.captures.size)
+			assertTrue(p0.captures[0].isPointer)
+			assertEquals("payload", assertInstanceOf<ZigName>(p0.captures[0].identifier).text)
+			assertFalse(p0.captures[1].isPointer)
+			assertEquals("tag", assertInstanceOf<ZigName>(p0.captures[1].identifier).text)
+			assertInstanceOf<ZigExpression.Call>(p0.body)
+
+			assertFalse(p1.isInline)
+			val p1Item = assertInstanceOf<ZigSwitchCases.Items>(p1.cases).items.single()
+			assertEquals("_", assertInstanceOf<ZigSwitchItem.NonExhaustive>(p1Item).text(source))
+			assertTrue(p1.captures.isEmpty())
+
+			assertTrue(p2.isInline)
+			val elseCase = assertInstanceOf<ZigSwitchCases.Else>(p2.cases)
+			assertEquals("else", elseCase.text(source))
+			assertEquals("v", assertInstanceOf<ZigName>(p2.captures.single().identifier).text)
+		}
+
+		@Test
+		fun `projects empty switch expression`() {
+			val [expr, diags] = parseExpr("switch (never) {}")
+			assertTrue(diags.isEmpty())
+			val sw = assertInstanceOf<ZigControlFlow.Switch>(expr)
+			assertNull(sw.label)
+			assertTrue(sw.prongs.isEmpty())
+		}
+	}
 }
