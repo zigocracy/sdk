@@ -108,6 +108,23 @@ sealed interface ZigType : ZigExpression {
 	}
 
 	/**
+	 * An `enum { ... }` or `enum(T) { ... }` container type.
+	 */
+	@JvmRecord
+	data class Enum(
+		val topLevelDocComments: List<String>,
+		val backingType: ZigExpression?,
+		val fields: List<ZigEnumField>,
+		val nonExhaustive: ZigBlank?,
+		val declarations: List<ZigDeclaration>,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigType {
+		/** `true` if this enum has no trailing `_` non-exhaustive marker. */
+		val isExhaustive: Boolean get() = nonExhaustive == null
+	}
+
+	/**
 	 * An `opaque { ... }` container type.
 	 */
 	@JvmRecord

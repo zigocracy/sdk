@@ -245,6 +245,11 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			help = "Remove the field, or use `struct` if this type has data fields.",
 		)
 
+		DiagnosticCode.ZigAstError.EnumLayout -> DiagnosticPresentation(
+			message = "Enum type cannot have a layout modifier",
+			help = "Remove `extern` or `${bitpackKeyword(zigVersion)}`, and specify an integer backing type like `enum(u8)` instead.",
+		)
+
 		DiagnosticCode.ZigAstError.EnumFieldMissingName -> DiagnosticPresentation(
 			message = "Enum field is missing a name",
 			help = "Write an identifier for this enum field, for example `red` or `green = 2`.",

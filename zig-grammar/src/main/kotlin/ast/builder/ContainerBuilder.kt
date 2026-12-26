@@ -1,6 +1,8 @@
 package com.zigocracy.sdk.zig.ast.builder
 
+import com.zigocracy.sdk.zig.ast.ZigBlank
 import com.zigocracy.sdk.zig.ast.ZigDeclaration
+import com.zigocracy.sdk.zig.ast.ZigEnumField
 import com.zigocracy.sdk.zig.ast.ZigErrorDeclaration
 import com.zigocracy.sdk.zig.ast.ZigStructField
 import com.zigocracy.sdk.zig.ast.ZigStructLayout
@@ -52,6 +54,119 @@ internal fun ZigAstBuilder.buildStructType(ref: SyntaxRef): ZigType.Struct {
 	}
 
 	return ZigType.Struct(topLevelDocs, layout, fields, declarations, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildEnumType(ref: SyntaxRef): ZigType.Enum {
+	val cursor = index.significantChildrenOf(ref)
+	val layoutToken = cursor.takeLayoutToken()
+	if (layoutToken != null) {
+		report(DiagnosticCode.ZigAstError.EnumLayout, layoutToken.start, layoutToken.width)
+	}
+	cursor.eat(TokenKind.EnumKeyword)
+	val backingType = cursor.takeNode(NodeKind.BackingType)?.let(::buildClauseExpression)
+	cursor.eat(TokenKind.LeftBrace)
+
+	val topLevelDocs = mutableListOf<String>()
+	val fields = mutableListOf<ZigEnumField>()
+	val declarations = mutableListOf<ZigDeclaration>()
+	var nonExhaustive: ZigBlank? = null
+	var reportedNotLast = false
+
+	while (cursor.hasNext) {
+		val child = cursor.next()!!
+		when (index.kind(child)) {
+			TokenKind.TopLevelDocComment -> topLevelDocs.add(stripDocComment(child, "//!"))
+			NodeKind.ContainerField -> when (val entry = buildEnumField(child)) {
+				is EnumFieldEntry.Blank -> {
+					if (nonExhaustive != null) {
+						report(
+							DiagnosticCode.ZigAstError.DuplicateNonExhaustiveEnumMarker,
+							entry.blank.startOffset,
+							entry.blank.width,
+						)
+					} else {
+						nonExhaustive = entry.blank
+					}
+				}
+				is EnumFieldEntry.Field -> {
+					if (nonExhaustive != null && !reportedNotLast) {
+						report(
+							DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerNotLast,
+							nonExhaustive.startOffset,
+							nonExhaustive.width,
+						)
+						reportedNotLast = true
+					}
+					fields.add(entry.field)
+				}
+				null -> {}
+			}
+			else -> buildContainerDeclaration(child)?.let(declarations::add)
+		}
+	}
+
+	return ZigType.Enum(topLevelDocs, backingType, fields, nonExhaustive, declarations, ref.start, ref.width)
+}
+
+private sealed interface EnumFieldEntry {
+	@JvmRecord
+	data class Field(val field: ZigEnumField) : EnumFieldEntry
+
+	@JvmRecord
+	data class Blank(val blank: ZigBlank) : EnumFieldEntry
+}
+
+private fun ZigAstBuilder.buildEnumField(ref: SyntaxRef): EnumFieldEntry? {
+	val cursor = index.significantChildrenOf(ref)
+	val docs = cursor.takeDocComments()
+	val comptimeToken = cursor.takeToken(TokenKind.ComptimeKeyword)
+	if (comptimeToken != null) {
+		report(DiagnosticCode.ZigAstError.EnumFieldComptime, comptimeToken.start, comptimeToken.width)
+	}
+
+	val nameToken: SyntaxRef? = when (cursor.peekToken()) {
+		TokenKind.Identifier, TokenKind.BlankIdentifier -> {
+			val token = cursor.next()!!
+			cursor.eat(TokenKind.Colon)
+			val typeRef = if (cursor.peekNode() != NodeKind.Alignment) cursor.takeNode() else null
+			if (typeRef != null) {
+				report(DiagnosticCode.ZigAstError.EnumFieldWithType, typeRef.start, typeRef.width)
+			}
+			token
+		}
+		else -> {
+			val exprRef = if (cursor.peekNode() != NodeKind.Alignment) cursor.takeNode() else null
+			if (exprRef != null && index.nodeKind(exprRef) == NodeKind.IdentifierExpression) {
+				index.significantChildrenOf(exprRef).next()
+			} else {
+				val errSpan = exprRef ?: ref
+				report(DiagnosticCode.ZigAstError.EnumFieldMissingName, errSpan.start, errSpan.width)
+				null
+			}
+		}
+	}
+
+	val alignmentRef = cursor.takeNode(NodeKind.Alignment)
+	if (alignmentRef != null) {
+		report(DiagnosticCode.ZigAstError.EnumFieldWithAlignment, alignmentRef.start, alignmentRef.width)
+	}
+	val value = cursor.takeExpressionAfter(TokenKind.Assign)
+
+	if (nameToken == null) return null
+
+	return when (index.tokenKind(nameToken)) {
+		TokenKind.BlankIdentifier -> {
+			if (value != null) {
+				report(DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerValue, value.startOffset, value.width)
+			}
+			EnumFieldEntry.Blank(ZigBlank(nameToken.start, nameToken.width))
+		}
+		TokenKind.Identifier -> {
+			val name = decodeName(nameToken) ?: return null
+			EnumFieldEntry.Field(ZigEnumField(docs, name, value, ref.start, ref.width))
+		}
+		else -> null
+	}
 }
 
 internal fun ZigAstBuilder.buildOpaqueType(ref: SyntaxRef): ZigType.Opaque {

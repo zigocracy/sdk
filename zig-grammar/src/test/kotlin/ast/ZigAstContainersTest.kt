@@ -2,6 +2,7 @@ package com.zigocracy.sdk.zig.ast
 
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
@@ -111,6 +112,119 @@ class ZigAstContainersTest {
 			assertEquals(1, externStruct.fields.size)
 			assertEquals([DiagnosticCode.ZigAstError.StructBackingType], externDiags.map { it.code })
 			assertEquals("(u32)", externSource.substring(externDiags.single().startOffset, externDiags.single().endOffset))
+		}
+	}
+
+	@Nested
+	inner class Enums {
+
+		@Test
+		fun `projects exhaustive enum with backing type, doc comments, fields, and declarations`() {
+			val source = """
+				enum(u8) {
+					//! Color tag
+					/// Primary red
+					red,
+					green = 2,
+					pub fn isRed() bool {}
+				}
+			""".trimIndent()
+
+			val [expr, diags] = parseType(source)
+			assertTrue(diags.isEmpty())
+
+			val enumType = assertInstanceOf<ZigType.Enum>(expr)
+			assertEquals([" Color tag"], enumType.topLevelDocComments)
+			assertEquals("u8", assertInstanceOf<ZigExpression.Reference>(enumType.backingType).name.text)
+			assertTrue(enumType.isExhaustive)
+			assertNull(enumType.nonExhaustive)
+			assertEquals(2, enumType.fields.size)
+			assertEquals(1, enumType.declarations.size)
+
+			val [red, green] = enumType.fields
+			assertEquals([" Primary red"], red.docComments)
+			assertEquals("red", red.name.text)
+			assertNull(red.value)
+
+			assertEquals("green", green.name.text)
+			assertEquals(BigInteger.TWO, assertInstanceOf<ZigIntLiteral>(green.value).value)
+			assertInstanceOf<ZigFnDeclaration>(enumType.declarations.single())
+		}
+
+		@Test
+		fun `projects non-exhaustive enum with trailing blank marker`() {
+			val source = "enum(u8) { ok = 0, _ }"
+			val [expr, diags] = parseType(source)
+			assertTrue(diags.isEmpty())
+
+			val enumType = assertInstanceOf<ZigType.Enum>(expr)
+			assertFalse(enumType.isExhaustive)
+			val marker = assertInstanceOf<ZigBlank>(enumType.nonExhaustive)
+			assertEquals("_", marker.text(source))
+			assertEquals(1, enumType.fields.size)
+			assertEquals("ok", enumType.fields.single().name.text)
+		}
+
+		@Test
+		fun `reports EnumLayout on extern, packed, and bitpack enums`() {
+			for ([source, expectedKeyword] in [
+				"extern enum { a }" to "extern",
+				"packed enum(u8) { a }" to "packed",
+				"bitpack enum(u8) { a }" to "bitpack",
+			]) {
+				val [expr, diags] = parseType(source)
+				val enumType = assertInstanceOf<ZigType.Enum>(expr)
+				assertEquals([DiagnosticCode.ZigAstError.EnumLayout], diags.map { it.code })
+				assertEquals(expectedKeyword, source.substring(diags.single().startOffset, diags.single().endOffset))
+				assertEquals(1, enumType.fields.size)
+			}
+		}
+
+		@Test
+		fun `reports invalid enum field clauses while preserving valid field parts`() {
+			val source = "enum { comptime a: u8 align(4) = 1, *u8 }"
+			val [expr, diags] = parseType(source)
+
+			val enumType = assertInstanceOf<ZigType.Enum>(expr)
+			assertEquals(
+				[
+					DiagnosticCode.ZigAstError.EnumFieldComptime,
+					DiagnosticCode.ZigAstError.EnumFieldWithType,
+					DiagnosticCode.ZigAstError.EnumFieldWithAlignment,
+					DiagnosticCode.ZigAstError.EnumFieldMissingName,
+				],
+				diags.map { it.code },
+			)
+			assertEquals("comptime", source.substring(diags[0].startOffset, diags[0].endOffset))
+			assertEquals("u8", source.substring(diags[1].startOffset, diags[1].endOffset))
+			assertEquals("align(4)", source.substring(diags[2].startOffset, diags[2].endOffset))
+			assertEquals("*u8", source.substring(diags[3].startOffset, diags[3].endOffset))
+
+			val field = enumType.fields.single()
+			assertEquals("a", field.name.text)
+			assertEquals(BigInteger.ONE, assertInstanceOf<ZigIntLiteral>(field.value).value)
+		}
+
+		@Test
+		fun `reports non-exhaustive marker diagnostics`() {
+			val source = "enum(u8) { a, _ = 1, b, _ }"
+			val [expr, diags] = parseType(source)
+
+			val enumType = assertInstanceOf<ZigType.Enum>(expr)
+			assertEquals(
+				[
+					DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerValue,
+					DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerNotLast,
+					DiagnosticCode.ZigAstError.DuplicateNonExhaustiveEnumMarker,
+				],
+				diags.map { it.code },
+			)
+			assertEquals("1", source.substring(diags[0].startOffset, diags[0].endOffset))
+			assertEquals("_", source.substring(diags[1].startOffset, diags[1].endOffset))
+			assertEquals("_", source.substring(diags[2].startOffset, diags[2].endOffset))
+
+			assertFalse(enumType.isExhaustive)
+			assertEquals(["a", "b"], enumType.fields.map { it.name.text })
 		}
 	}
 

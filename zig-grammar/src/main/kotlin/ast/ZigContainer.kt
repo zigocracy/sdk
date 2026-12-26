@@ -24,3 +24,15 @@ sealed interface ZigStructLayout {
 		override val width: CodeUnits,
 	) : ZigStructLayout, ZigNode
 }
+
+/**
+ * A field inside a [ZigType.Enum] (`red` or `green = 2`).
+ */
+@JvmRecord
+data class ZigEnumField(
+	val docComments: List<String>,
+	val name: ZigName,
+	val value: ZigExpression?,
+	override val startOffset: CodeUnits,
+	override val width: CodeUnits,
+) : ZigNode

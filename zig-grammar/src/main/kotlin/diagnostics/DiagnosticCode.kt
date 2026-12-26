@@ -125,6 +125,8 @@ sealed interface DiagnosticCode {
 
 		data object OpaqueField : ZigAstError
 
+		data object EnumLayout : ZigAstError
+
 		data object EnumFieldMissingName : ZigAstError
 
 		data object EnumFieldWithType : ZigAstError
