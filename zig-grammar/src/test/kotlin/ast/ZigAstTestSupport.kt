@@ -31,6 +31,15 @@ internal fun parseType(source: String): Pair<ZigExpression, List<SyntaxDiagnosti
 	return ZigAstBuilder(stream, source).buildRootExpression()
 }
 
+internal fun parseStatement(statement: String): Pair<ZigStatement, List<SyntaxDiagnostic>> {
+	val source = "fn f() void { $statement }"
+	val doc = parseAst(source)
+	val fn = assertInstanceOf<ZigFnDeclaration>(doc.root.declarations.single())
+	val body = fn.body
+	assertNotNull(body)
+	return body.statements.single() to doc.diagnostics
+}
+
 internal fun parseBodyStatement(statement: String): Pair<ZigExpression, List<DiagnosticCode>> {
 	val source = "fn f() void { $statement }"
 	val doc = parseAst(source)

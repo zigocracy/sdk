@@ -18,6 +18,9 @@ internal fun ZigAstBuilder.buildBlock(ref: SyntaxRef): ZigBlock {
 		when (index.nodeKind(child)) {
 			NodeKind.LabelDeclaration -> label = buildLabelName(child)
 			NodeKind.VarDeclaration -> statements.add(buildVarDeclaration(child))
+			NodeKind.DeferStatement -> statements.add(buildDeferStatement(child))
+			NodeKind.ErrdeferStatement -> statements.add(buildErrdeferStatement(child))
+			NodeKind.SuspendStatement -> statements.add(buildSuspendStatement(child))
 			NodeKind.ExpressionStatement -> {
 				val expr = index.significantChildrenOf(child).takeExpression()
 					?: ZigExpression.Error(child.start, child.width)
@@ -33,6 +36,28 @@ internal fun ZigAstBuilder.buildBlock(ref: SyntaxRef): ZigBlock {
 	}
 
 	return ZigBlock(label, statements, ref.start, ref.width)
+}
+
+private fun ZigAstBuilder.buildDeferStatement(ref: SyntaxRef): ZigStatement.Defer {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.DeferKeyword)
+	val body = cursor.takeExpressionOrError(ref.end)
+	return ZigStatement.Defer(body, ref.start, ref.width)
+}
+
+private fun ZigAstBuilder.buildErrdeferStatement(ref: SyntaxRef): ZigStatement.Errdefer {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.ErrdeferKeyword)
+	val payload = cursor.takeNode(NodeKind.Payload)?.let(::buildSingleIdentifierPayload)
+	val body = cursor.takeExpressionOrError(ref.end)
+	return ZigStatement.Errdefer(payload, body, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildSuspendStatement(ref: SyntaxRef): ZigStatement.Suspend {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.SuspendKeyword)
+	val body = cursor.takeExpressionOrError(ref.end)
+	return ZigStatement.Suspend(body, ref.start, ref.width)
 }
 
 internal fun ZigAstBuilder.buildLabelName(ref: SyntaxRef): ZigName? {
