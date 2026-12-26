@@ -1,12 +1,16 @@
 package com.zigocracy.sdk.zig.diagnostics
 
+import com.zigocracy.sdk.zig.ZigVersion
 import com.zigocracy.sdk.zig.syntax.TokenKind
 
 /**
  * Built-in English implementation of [DiagnosticLocalizer].
  */
 object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
-	override fun localize(code: DiagnosticCode): DiagnosticPresentation = when (code) {
+	override fun localize(
+		code: DiagnosticCode,
+		zigVersion: ZigVersion,
+	): DiagnosticPresentation = when (code) {
 		// region StringError
 		DiagnosticCode.StringError.UnterminatedString -> DiagnosticPresentation(
 			message = "Unclosed string",
@@ -228,7 +232,7 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 
 		DiagnosticCode.ZigAstError.OpaqueLayout -> DiagnosticPresentation(
 			message = "Opaque type cannot have a layout modifier",
-			help = "Remove `extern`, `packed`, or `bitpack` before `opaque`.",
+			help = "Remove `extern` or `${bitpackKeyword(zigVersion)}` before `opaque`.",
 		)
 
 		DiagnosticCode.ZigAstError.OpaqueField -> DiagnosticPresentation(
@@ -287,6 +291,9 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 		)
 		// endregion
 	}
+
+	private fun bitpackKeyword(zigVersion: ZigVersion): String =
+		if (zigVersion >= ZigVersion.Dev) "bitpack" else "packed"
 
 	private fun describeToken(kind: TokenKind): String = when (kind) {
 		// region Punctuation

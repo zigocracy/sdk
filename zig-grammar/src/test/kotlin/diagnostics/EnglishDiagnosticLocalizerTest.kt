@@ -1,5 +1,6 @@
 package com.zigocracy.sdk.zig.diagnostics
 
+import com.zigocracy.sdk.zig.ZigVersion
 import com.zigocracy.sdk.zig.syntax.TokenKind
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
@@ -7,23 +8,20 @@ import org.junit.jupiter.api.Test
 
 class EnglishDiagnosticLocalizerTest {
 
+	private fun localize(
+		code: DiagnosticCode,
+		zigVersion: ZigVersion = ZigVersion.LATEST_STABLE,
+	): DiagnosticPresentation = EnglishDiagnosticLocalizer.localize(code, zigVersion)
+
 	@Nested
 	inner class ParserErrors {
 
 		@Test
 		fun `formats expected token messages with readable names and symbols`() {
-			val semicolon = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon)
-			)
-			val keyword = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.ExpectedToken(TokenKind.ConstKeyword)
-			)
-			val identifier = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier)
-			)
-			val underscore = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.ExpectedToken(TokenKind.BlankIdentifier)
-			)
+			val semicolon = localize(DiagnosticCode.ParserError.ExpectedToken(TokenKind.Semicolon))
+			val keyword = localize(DiagnosticCode.ParserError.ExpectedToken(TokenKind.ConstKeyword))
+			val identifier = localize(DiagnosticCode.ParserError.ExpectedToken(TokenKind.Identifier))
+			val underscore = localize(DiagnosticCode.ParserError.ExpectedToken(TokenKind.BlankIdentifier))
 
 			assertEquals("Expected semicolon `;`", semicolon.message)
 			assertEquals("Expected keyword `const`", keyword.message)
@@ -36,15 +34,9 @@ class EnglishDiagnosticLocalizerTest {
 
 		@Test
 		fun `formats unexpected token and expected expression messages`() {
-			val unexpected = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Assign)
-			)
-			val declaration = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.ExpectedDeclaration
-			)
-			val expression = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.ExpectedExpression
-			)
+			val unexpected = localize(DiagnosticCode.ParserError.UnexpectedToken(TokenKind.Assign))
+			val declaration = localize(DiagnosticCode.ParserError.ExpectedDeclaration)
+			val expression = localize(DiagnosticCode.ParserError.ExpectedExpression)
 
 			assertEquals("Unexpected assignment operator `=`", unexpected.message)
 			assertNull(unexpected.note)
@@ -62,12 +54,8 @@ class EnglishDiagnosticLocalizerTest {
 		@Test
 		fun `describes every token kind cleanly without trailing spaces or raw enum names`() {
 			for (kind in TokenKind.entries) {
-				val expected = EnglishDiagnosticLocalizer.localize(
-					DiagnosticCode.ParserError.ExpectedToken(kind)
-				)
-				val unexpected = EnglishDiagnosticLocalizer.localize(
-					DiagnosticCode.ParserError.UnexpectedToken(kind)
-				)
+				val expected = localize(DiagnosticCode.ParserError.ExpectedToken(kind))
+				val unexpected = localize(DiagnosticCode.ParserError.UnexpectedToken(kind))
 
 				assertTrue(expected.message.startsWith("Expected "), "Bad prefix for $kind: ${expected.message}")
 				assertTrue(unexpected.message.startsWith("Unexpected "), "Bad prefix for $kind: ${unexpected.message}")
@@ -80,7 +68,7 @@ class EnglishDiagnosticLocalizerTest {
 
 		@Test
 		fun `formats binary operator precedence, spacing, and logical AND diagnostics`() {
-			val ambiguous = EnglishDiagnosticLocalizer.localize(
+			val ambiguous = localize(
 				DiagnosticCode.ParserError.AmbiguousPrecedence(TokenKind.OrKeyword, TokenKind.AndKeyword)
 			)
 			assertEquals("Ambiguous precedence between keyword `or` and keyword `and`", ambiguous.message)
@@ -90,9 +78,7 @@ class EnglishDiagnosticLocalizerTest {
 				ambiguous.help,
 			)
 
-			val unchainableCompare = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.UnchainableOperator(TokenKind.Equals)
-			)
+			val unchainableCompare = localize(DiagnosticCode.ParserError.UnchainableOperator(TokenKind.Equals))
 			assertEquals("Cannot chain equality operator `==`", unchainableCompare.message)
 			assertNull(unchainableCompare.note)
 			assertEquals(
@@ -100,16 +86,12 @@ class EnglishDiagnosticLocalizerTest {
 				unchainableCompare.help,
 			)
 
-			val unchainableShift = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.UnchainableOperator(TokenKind.Shl)
-			)
+			val unchainableShift = localize(DiagnosticCode.ParserError.UnchainableOperator(TokenKind.Shl))
 			assertEquals("Cannot chain left shift operator `<<`", unchainableShift.message)
 			assertNull(unchainableShift.note)
 			assertEquals("Add parentheses to group the operands explicitly.", unchainableShift.help)
 
-			val spacing = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.MismatchedBinaryOperatorWhitespace(TokenKind.Plus)
-			)
+			val spacing = localize(DiagnosticCode.ParserError.MismatchedBinaryOperatorWhitespace(TokenKind.Plus))
 			assertEquals("Inconsistent spacing around operator `+`", spacing.message)
 			assertEquals("Binary operators need matching spacing on both sides.", spacing.note)
 			assertEquals(
@@ -117,14 +99,12 @@ class EnglishDiagnosticLocalizerTest {
 				spacing.help,
 			)
 
-			val logicalAnd = EnglishDiagnosticLocalizer.localize(
-				DiagnosticCode.ParserError.InvalidLogicalAnd
-			)
+			val logicalAnd = localize(DiagnosticCode.ParserError.InvalidLogicalAnd)
 			assertEquals("Zig uses keyword `and` instead of operator `&&`", logicalAnd.message)
 			assertNull(logicalAnd.note)
 			assertEquals("Replace `&&` with `and`, for example `a and b`.", logicalAnd.help)
 
-			val compoundDestructure = EnglishDiagnosticLocalizer.localize(
+			val compoundDestructure = localize(
 				DiagnosticCode.ParserError.CompoundDestructuringAssignment(TokenKind.PlusAssign)
 			)
 			assertEquals("Destructuring cannot use assignment operator `+=`", compoundDestructure.message)
@@ -133,6 +113,18 @@ class EnglishDiagnosticLocalizerTest {
 				"Use `=` for destructuring, or update each variable in a separate assignment.",
 				compoundDestructure.help,
 			)
+		}
+	}
+
+	@Nested
+	inner class VersionAwareLocalization {
+		@Test
+		fun `uses version-appropriate bitpack keyword in help text`() {
+			val stable = localize(DiagnosticCode.ZigAstError.OpaqueLayout, ZigVersion.V0_17)
+			assertEquals("Remove `extern` or `packed` before `opaque`.", stable.help)
+
+			val dev = localize(DiagnosticCode.ZigAstError.OpaqueLayout, ZigVersion.Dev)
+			assertEquals("Remove `extern` or `bitpack` before `opaque`.", dev.help)
 		}
 	}
 }
