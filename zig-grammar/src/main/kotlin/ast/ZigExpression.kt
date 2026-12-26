@@ -168,6 +168,18 @@ sealed interface ZigExpression : ZigNode {
 		override val width: CodeUnits,
 	) : ZigExpression
 
+	/** An inline assembly expression (`asm [volatile] (template [: outputs [: inputs [: clobbers]]])`). */
+	@JvmRecord
+	data class Asm(
+		val isVolatile: Boolean,
+		val template: ZigExpression,
+		val outputs: List<ZigAsmOutput>,
+		val inputs: List<ZigAsmInput>,
+		val clobbers: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigExpression
+
 	@JvmRecord
 	data class Error(
 		override val startOffset: CodeUnits,
@@ -228,3 +240,46 @@ sealed interface ZigDestructuringTarget : ZigNode {
 		override val width: CodeUnits get() = expression.width
 	}
 }
+
+/**
+ * An output operand inside [ZigExpression.Asm], such as `[ret] "=r" (-> usize)` or `[out] "=r" (x)`.
+ */
+@JvmRecord
+data class ZigAsmOutput(
+	val name: ZigIdentifier?,
+	val constraint: ZigByteString?,
+	val target: ZigAsmOutputTarget,
+	override val startOffset: CodeUnits,
+	override val width: CodeUnits,
+) : ZigNode
+
+/**
+ * Target of a [ZigAsmOutput]: either a result type (`-> T`) or a bound variable (`x`).
+ */
+sealed interface ZigAsmOutputTarget : ZigNode {
+	@JvmRecord
+	data class Type(
+		val type: ZigExpression,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigAsmOutputTarget
+
+	@JvmRecord
+	data class Variable(
+		val name: ZigName?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigAsmOutputTarget
+}
+
+/**
+ * An input operand inside [ZigExpression.Asm], such as `[x] "r" (value)`.
+ */
+@JvmRecord
+data class ZigAsmInput(
+	val name: ZigIdentifier?,
+	val constraint: ZigByteString?,
+	val value: ZigExpression,
+	override val startOffset: CodeUnits,
+	override val width: CodeUnits,
+) : ZigNode

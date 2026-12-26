@@ -304,6 +304,11 @@ object EnglishDiagnosticLocalizer : DiagnosticLocalizer {
 			message = "Initializer mixes named fields and positional elements",
 			help = "Use either `.field = value` entries or positional values throughout the initializer.",
 		)
+
+		DiagnosticCode.ZigAstError.MultipleAsmClobbers -> DiagnosticPresentation(
+			message = "Inline assembly accepts a single clobbers expression",
+			help = "Pass a single clobbers struct expression, such as `.{ .memory = true }`.",
+		)
 		// endregion
 	}
 

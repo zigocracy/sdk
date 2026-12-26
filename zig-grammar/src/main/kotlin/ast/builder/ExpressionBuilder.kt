@@ -54,6 +54,7 @@ internal fun ZigAstBuilder.buildExpression(ref: SyntaxRef): ZigExpression = when
 	NodeKind.BreakExpression -> buildBreakExpression(ref)
 	NodeKind.ContinueExpression -> buildContinueExpression(ref)
 	NodeKind.ResumeExpression -> buildResumeExpression(ref)
+	NodeKind.AsmExpression -> buildAsmExpression(ref)
 	NodeKind.Block -> buildBlock(ref)
 	NodeKind.PlaceholderExpression -> ZigExpression.Error(ref.start, ref.width)
 	else -> ZigExpression.Error(ref.start, ref.width)
@@ -237,4 +238,77 @@ private fun ZigAstBuilder.buildLiteral(ref: SyntaxRef): ZigExpression {
 
 		else -> ZigExpression.Error(ref.start, ref.width)
 	}
+}
+
+private fun ZigAstBuilder.buildAsmExpression(ref: SyntaxRef): ZigExpression.Asm {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.AsmKeyword)
+	val isVolatile = cursor.eat(TokenKind.VolatileKeyword)
+	cursor.eat(TokenKind.LeftParen)
+	val template = cursor.takeExpressionOrError(ref.start)
+
+	val outputs = mutableListOf<ZigAsmOutput>()
+	val inputs = mutableListOf<ZigAsmInput>()
+	var clobbers: ZigExpression? = null
+
+	while (cursor.hasNext) {
+		val child = cursor.next()!!
+		when (index.nodeKind(child)) {
+			NodeKind.AsmOutput -> outputs.add(buildAsmOutput(child))
+			NodeKind.AsmInput -> inputs.add(buildAsmInput(child))
+			NodeKind.AsmClobbers -> {
+				val clobbersCursor = index.significantChildrenOf(child)
+				clobbersCursor.eat(TokenKind.Colon)
+				clobbers = clobbersCursor.takeExpression()
+				while (clobbersCursor.hasNext) {
+					val extra = clobbersCursor.takeNode()
+					if (extra != null) {
+						report(DiagnosticCode.ZigAstError.MultipleAsmClobbers, extra.start, extra.width)
+					} else {
+						clobbersCursor.next()
+					}
+				}
+			}
+			else -> Unit
+		}
+	}
+
+	return ZigExpression.Asm(isVolatile, template, outputs, inputs, clobbers, ref.start, ref.width)
+}
+
+private fun ZigAstBuilder.buildAsmOutput(ref: SyntaxRef): ZigAsmOutput {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.LeftBracket)
+	val name = cursor.takeIdentifier()
+	cursor.eat(TokenKind.RightBracket)
+	val constraint = cursor.takeToken(TokenKind.StringLiteral)?.let { token ->
+		LiteralDecoder.decodeStringBytes(token.text())?.let(ZigByteString::wrapTrusted)
+	}
+	cursor.eat(TokenKind.LeftParen)
+	val arrow = cursor.takeToken(TokenKind.SkinnyArrow)
+	val target: ZigAsmOutputTarget = if (arrow != null) {
+		val type = cursor.takeExpressionOrError(ref.end)
+		ZigAsmOutputTarget.Type(type, arrow.start, type.endOffset - arrow.start)
+	} else {
+		val varToken = cursor.takeToken(TokenKind.Identifier)
+		ZigAsmOutputTarget.Variable(
+			name = varToken?.let(::decodeName),
+			startOffset = varToken?.start ?: ref.end,
+			width = varToken?.width ?: 0,
+		)
+	}
+	return ZigAsmOutput(name, constraint, target, ref.start, ref.width)
+}
+
+private fun ZigAstBuilder.buildAsmInput(ref: SyntaxRef): ZigAsmInput {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.LeftBracket)
+	val name = cursor.takeIdentifier()
+	cursor.eat(TokenKind.RightBracket)
+	val constraint = cursor.takeToken(TokenKind.StringLiteral)?.let { token ->
+		LiteralDecoder.decodeStringBytes(token.text())?.let(ZigByteString::wrapTrusted)
+	}
+	cursor.eat(TokenKind.LeftParen)
+	val value = cursor.takeExpressionOrError(ref.end)
+	return ZigAsmInput(name, constraint, value, ref.start, ref.width)
 }

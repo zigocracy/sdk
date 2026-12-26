@@ -148,5 +148,7 @@ sealed interface DiagnosticCode {
 		data object UnionFieldComptime : ZigAstError
 
 		data object MixedInitializerEntries : ZigAstError
+
+		data object MultipleAsmClobbers : ZigAstError
 	}
 }
