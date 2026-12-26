@@ -60,4 +60,42 @@ sealed interface ZigControlFlow : ZigExpression {
 			}
 		}
 	}
+
+	/**
+	 * A `[label:] [inline] for (inputs...) |captures...| body [else elseBranch]` loop.
+	 */
+	@JvmRecord
+	data class For(
+		val label: ZigName?,
+		val isInline: Boolean,
+		val inputs: List<ZigForInput>,
+		val captures: List<ZigCapture>,
+		val body: ZigExpression,
+		val elseBranch: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigControlFlow
+}
+
+/**
+ * An input operand of a [ZigControlFlow.For] loop: either an iterable expression or a range
+ * (`start..end` / `start..`).
+ */
+sealed interface ZigForInput : ZigNode {
+	@JvmRecord
+	data class Expression(
+		val expression: ZigExpression,
+	) : ZigForInput {
+		override val startOffset: CodeUnits get() = expression.startOffset
+		override val width: CodeUnits get() = expression.width
+	}
+
+	@JvmRecord
+	data class Range(
+		val start: ZigExpression,
+		/** Exclusive upper bound, or `null` for an unbounded range (`0..`). */
+		val end: ZigExpression?,
+		override val startOffset: CodeUnits,
+		override val width: CodeUnits,
+	) : ZigForInput
 }

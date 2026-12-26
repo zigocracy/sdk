@@ -4,6 +4,7 @@ import com.zigocracy.sdk.zig.ast.ZigBlock
 import com.zigocracy.sdk.zig.ast.ZigCapture
 import com.zigocracy.sdk.zig.ast.ZigControlFlow
 import com.zigocracy.sdk.zig.ast.ZigExpression
+import com.zigocracy.sdk.zig.ast.ZigForInput
 import com.zigocracy.sdk.zig.ast.ZigIdentifier
 import com.zigocracy.sdk.zig.ast.ZigName
 import com.zigocracy.sdk.zig.ast.ZigStatement
@@ -130,6 +131,70 @@ private fun ZigAstBuilder.buildContinueClause(ref: SyntaxRef): ZigExpression {
 	cursor.eat(TokenKind.Colon)
 	cursor.eat(TokenKind.LeftParen)
 	return cursor.takeExpressionOrError(ref.end)
+}
+
+internal fun ZigAstBuilder.buildForExpression(ref: SyntaxRef): ZigControlFlow.For {
+	val cursor = index.significantChildrenOf(ref)
+	val label = cursor.takeNode(NodeKind.LabelDeclaration)?.let(::buildLabelName)
+	val isInline = cursor.eat(TokenKind.InlineKeyword)
+	cursor.eat(TokenKind.ForKeyword)
+	cursor.eat(TokenKind.LeftParen)
+
+	val inputs = mutableListOf<ZigForInput>()
+	while (cursor.hasNext && cursor.peekToken() != TokenKind.RightParen && cursor.peekNode() != NodeKind.Payload) {
+		val node = cursor.takeNode()
+		if (node != null) {
+			inputs.add(buildForInput(node))
+		} else {
+			cursor.next()
+		}
+	}
+	cursor.eat(TokenKind.RightParen)
+
+	val captures = cursor.takeNode(NodeKind.Payload)?.let(::buildCaptureListPayload) ?: emptyList()
+	val body = takeBranchExpressionOrError(cursor, ref.end)
+	val elseBranch = if (cursor.eat(TokenKind.ElseKeyword)) {
+		takeBranchExpressionOrError(cursor, ref.end)
+	} else {
+		null
+	}
+
+	return ZigControlFlow.For(
+		label = label,
+		isInline = isInline,
+		inputs = inputs,
+		captures = captures,
+		body = body,
+		elseBranch = elseBranch,
+		startOffset = ref.start,
+		width = ref.width,
+	)
+}
+
+private fun ZigAstBuilder.buildForInput(ref: SyntaxRef): ZigForInput {
+	if (index.nodeKind(ref) != NodeKind.ForRange) {
+		return ZigForInput.Expression(buildExpression(ref))
+	}
+	val cursor = index.significantChildrenOf(ref)
+	val start = cursor.takeExpressionOrError(ref.start)
+	cursor.eat(TokenKind.Range)
+	val end = cursor.takeExpression()
+	return ZigForInput.Range(start, end, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildCaptureListPayload(ref: SyntaxRef): List<ZigCapture> {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.BitwiseOr)
+	val captures = mutableListOf<ZigCapture>()
+	while (cursor.hasNext && cursor.peekToken() != TokenKind.BitwiseOr) {
+		val capture = takeCapture(cursor)
+		if (capture != null) {
+			captures.add(capture)
+		} else {
+			cursor.next()
+		}
+	}
+	return captures
 }
 
 internal fun ZigAstBuilder.buildSingleCapturePayload(ref: SyntaxRef): ZigCapture? {

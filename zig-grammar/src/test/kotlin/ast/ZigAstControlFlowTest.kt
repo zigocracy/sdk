@@ -151,4 +151,45 @@ class ZigAstControlFlowTest {
 			assertInstanceOf<ZigExpression.Call>(full.elseBranch)
 		}
 	}
+
+	@Nested
+	inner class Fors {
+
+		@Test
+		fun `projects multi-input for loop with ranges, pointer captures, label, inline, and else`() {
+			val source = "outer: inline for (items, 0..10, 0..) |*item, i, _| { use(item, i); } else fallback();"
+			val [stmtExpr, diags] = parseBodyStatement(source)
+			assertTrue(diags.isEmpty())
+
+			val forLoop = assertInstanceOf<ZigControlFlow.For>(stmtExpr)
+			assertEquals("outer", forLoop.label?.text)
+			assertTrue(forLoop.isInline)
+			assertEquals(3, forLoop.inputs.size)
+			assertEquals(3, forLoop.captures.size)
+
+			val [in0, in1, in2] = forLoop.inputs
+			assertEquals(
+				"items",
+				assertInstanceOf<ZigExpression.Reference>(assertInstanceOf<ZigForInput.Expression>(in0).expression).name.text,
+			)
+			val boundedRange = assertInstanceOf<ZigForInput.Range>(in1)
+			assertInstanceOf<ZigIntLiteral>(boundedRange.start)
+			assertInstanceOf<ZigIntLiteral>(boundedRange.end)
+
+			val unboundedRange = assertInstanceOf<ZigForInput.Range>(in2)
+			assertInstanceOf<ZigIntLiteral>(unboundedRange.start)
+			assertNull(unboundedRange.end)
+
+			val [c0, c1, c2] = forLoop.captures
+			assertTrue(c0.isPointer)
+			assertEquals("item", assertInstanceOf<ZigName>(c0.identifier).text)
+			assertFalse(c1.isPointer)
+			assertEquals("i", assertInstanceOf<ZigName>(c1.identifier).text)
+			assertFalse(c2.isPointer)
+			assertInstanceOf<ZigBlank>(c2.identifier)
+
+			assertEquals(1, assertInstanceOf<ZigBlock>(forLoop.body).statements.size)
+			assertInstanceOf<ZigExpression.Call>(forLoop.elseBranch)
+		}
+	}
 }
