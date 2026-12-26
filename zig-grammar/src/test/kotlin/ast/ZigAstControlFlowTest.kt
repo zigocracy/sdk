@@ -1,6 +1,7 @@
 package com.zigocracy.sdk.zig.ast
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
@@ -62,6 +63,56 @@ class ZigAstControlFlowTest {
 			assertTrue(blockDiags.isEmpty())
 			val blockSuspend = assertInstanceOf<ZigStatement.Suspend>(blockStmt)
 			assertEquals(1, assertInstanceOf<ZigBlock>(blockSuspend.body).statements.size)
+		}
+	}
+
+	@Nested
+	inner class Ifs {
+
+		@Test
+		fun `projects ternary if expression and statement forms`() {
+			val [expr, exprDiags] = parseExpr("if (cond) a else b")
+			assertTrue(exprDiags.isEmpty())
+			val ifExpr = assertInstanceOf<ZigControlFlow.If>(expr)
+			assertEquals("cond", assertInstanceOf<ZigExpression.Reference>(ifExpr.condition).name.text)
+			assertNull(ifExpr.payload)
+			assertEquals("a", assertInstanceOf<ZigExpression.Reference>(ifExpr.thenBranch).name.text)
+			assertNull(ifExpr.elsePayload)
+			assertEquals("b", assertInstanceOf<ZigExpression.Reference>(ifExpr.elseBranch).name.text)
+
+			val [stmtExpr, stmtDiags] = parseBodyStatement("if (cond) foo();")
+			assertTrue(stmtDiags.isEmpty())
+			val ifStmt = assertInstanceOf<ZigControlFlow.If>(stmtExpr)
+			assertInstanceOf<ZigExpression.Call>(ifStmt.thenBranch)
+			assertNull(ifStmt.elseBranch)
+
+			val [suspendExpr, suspendDiags] = parseBodyStatement("if (cond) foo() else suspend { yield(); }")
+			assertTrue(suspendDiags.isEmpty())
+			val ifSuspend = assertInstanceOf<ZigControlFlow.If>(suspendExpr)
+			assertInstanceOf<ZigStatement.Suspend>(ifSuspend.elseBranch)
+		}
+
+		@Test
+		fun `projects pointer payload, error else payload, and incomplete else recovery`() {
+			val source = "if (res) |*v| v.* += 1 else |err| log(err);"
+			val [stmtExpr, diags] = parseBodyStatement(source)
+			assertTrue(diags.isEmpty())
+
+			val ifStmt = assertInstanceOf<ZigControlFlow.If>(stmtExpr)
+			val payload = assertInstanceOf<ZigCapture>(ifStmt.payload)
+			assertTrue(payload.isPointer)
+			assertEquals("v", assertInstanceOf<ZigName>(payload.identifier).text)
+			assertEquals("*v", payload.text("fn f() void { $source }"))
+			assertInstanceOf<ZigExpression.CompoundAssignment>(ifStmt.thenBranch)
+			assertEquals("err", assertInstanceOf<ZigName>(ifStmt.elsePayload).text)
+			assertInstanceOf<ZigExpression.Call>(ifStmt.elseBranch)
+
+			val [brokenExpr, brokenDiags] = parseExpr("if (res) |v| a else |err|")
+			assertFalse(brokenDiags.isEmpty())
+			val brokenIf = assertInstanceOf<ZigControlFlow.If>(brokenExpr)
+			assertFalse(assertInstanceOf<ZigCapture>(brokenIf.payload).isPointer)
+			assertEquals("err", assertInstanceOf<ZigName>(brokenIf.elsePayload).text)
+			assertInstanceOf<ZigExpression.Error>(brokenIf.elseBranch)
 		}
 	}
 }

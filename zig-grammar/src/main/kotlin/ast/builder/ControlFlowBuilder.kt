@@ -1,12 +1,17 @@
 package com.zigocracy.sdk.zig.ast.builder
 
 import com.zigocracy.sdk.zig.ast.ZigBlock
+import com.zigocracy.sdk.zig.ast.ZigCapture
+import com.zigocracy.sdk.zig.ast.ZigControlFlow
 import com.zigocracy.sdk.zig.ast.ZigExpression
+import com.zigocracy.sdk.zig.ast.ZigIdentifier
 import com.zigocracy.sdk.zig.ast.ZigName
 import com.zigocracy.sdk.zig.ast.ZigStatement
 import com.zigocracy.sdk.zig.syntax.NodeKind
+import com.zigocracy.sdk.zig.syntax.SyntaxChildCursor
 import com.zigocracy.sdk.zig.syntax.SyntaxRef
 import com.zigocracy.sdk.zig.syntax.TokenKind
+import com.zigocracy.sdk.zig.text.CodeUnits
 
 internal fun ZigAstBuilder.buildBlock(ref: SyntaxRef): ZigBlock {
 	var label: ZigName? = null
@@ -58,6 +63,63 @@ internal fun ZigAstBuilder.buildSuspendStatement(ref: SyntaxRef): ZigStatement.S
 	cursor.eat(TokenKind.SuspendKeyword)
 	val body = cursor.takeExpressionOrError(ref.end)
 	return ZigStatement.Suspend(body, ref.start, ref.width)
+}
+
+internal fun ZigAstBuilder.buildIfExpression(ref: SyntaxRef): ZigControlFlow.If {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.IfKeyword)
+	cursor.eat(TokenKind.LeftParen)
+	val condition = cursor.takeExpressionOrError(ref.start)
+	cursor.eat(TokenKind.RightParen)
+	val payload = cursor.takeNode(NodeKind.Payload)?.let(::buildSingleCapturePayload)
+	val thenBranch = takeBranchExpressionOrError(cursor, ref.end)
+
+	var elsePayload: ZigIdentifier? = null
+	var elseBranch: ZigExpression? = null
+	if (cursor.eat(TokenKind.ElseKeyword)) {
+		elsePayload = cursor.takeNode(NodeKind.Payload)?.let(::buildSingleIdentifierPayload)
+		elseBranch = takeBranchExpressionOrError(cursor, ref.end)
+	}
+
+	return ZigControlFlow.If(
+		condition = condition,
+		payload = payload,
+		thenBranch = thenBranch,
+		elsePayload = elsePayload,
+		elseBranch = elseBranch,
+		startOffset = ref.start,
+		width = ref.width,
+	)
+}
+
+internal fun ZigAstBuilder.buildSingleCapturePayload(ref: SyntaxRef): ZigCapture? {
+	val cursor = index.significantChildrenOf(ref)
+	cursor.eat(TokenKind.BitwiseOr)
+	return takeCapture(cursor)
+}
+
+internal fun ZigAstBuilder.takeCapture(cursor: SyntaxChildCursor): ZigCapture? {
+	val star = cursor.takeToken(TokenKind.Asterisk)
+	val identifier = cursor.takeIdentifier() ?: return null
+	val start = star?.start ?: identifier.startOffset
+	return ZigCapture(
+		isPointer = star != null,
+		identifier = identifier,
+		startOffset = start,
+		width = identifier.endOffset - start,
+	)
+}
+
+internal fun ZigAstBuilder.takeBranchExpressionOrError(
+	cursor: SyntaxChildCursor,
+	fallbackOffset: CodeUnits,
+): ZigExpression {
+	val node = cursor.takeNode() ?: return ZigExpression.Error(fallbackOffset, 0)
+	if (index.nodeKind(node) == NodeKind.ExpressionStatement) {
+		return index.significantChildrenOf(node).takeExpression()
+			?: ZigExpression.Error(node.start, node.width)
+	}
+	return buildExpression(node)
 }
 
 internal fun ZigAstBuilder.buildLabelName(ref: SyntaxRef): ZigName? {
