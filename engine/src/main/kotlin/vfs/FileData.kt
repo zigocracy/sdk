@@ -1,49 +1,42 @@
 package com.zigocracy.sdk.engine.vfs
 
 /**
- * Outcome of strictly decoding [FileData] as UTF-8.
- */
-sealed interface TextDecodeResult {
-	/** Valid UTF-8 text. */
-	@JvmInline
-	value class Ok(val text: String) : TextDecodeResult
-
-	/** The underlying bytes contain an invalid UTF-8 byte sequence. */
-	data object InvalidUtf8 : TextDecodeResult
-}
-
-/**
- * Outcome of strictly encoding [FileData] as UTF-8 bytes.
- */
-sealed interface ByteEncodeResult {
-	/** Valid UTF-8 bytes. */
-	@JvmInline
-	value class Ok(val bytes: FileData.Bytes) : ByteEncodeResult
-
-	/** The underlying text contains an unpaired UTF-16 surrogate. */
-	data object InvalidUtf16 : ByteEncodeResult
-}
-
-/**
- * Immutable file content stored in the form it arrived in: [Bytes] from [FileSystem] reads and
- * [Text] from in-memory overlays.
+ * The contents of a file returned by [VfsSnapshot.read].
  *
- * Convert between representations on demand via [decodeUtf8] and [encodeUtf8].
+ * Call [decodeUtf8] when you need UTF-8 text (for example, to parse source code) or [encodeUtf8]
+ * when you need raw bytes (for example, for `@embedFile` or binary assets):
+ *
+ * ```kotlin
+ * when (val decoded = data.decodeUtf8()) {
+ *     is TextDecodeResult.Ok -> parse(decoded.text)
+ *     TextDecodeResult.InvalidUtf8 -> reportInvalidEncoding()
+ * }
+ * ```
+ *
+ * Because `==` compares representations strictly ([Text] never equals [Bytes]), use
+ * [contentEquals] to compare logical content regardless of form.
  */
 sealed interface FileData {
 	/**
 	 * Decodes this content as strict UTF-8, preserving any leading BOM (`U+FEFF`).
+	 *
+	 * Returns the stored string without decoding when already [Text].
 	 */
 	fun decodeUtf8(): TextDecodeResult
 
 	/**
-	 * Encodes this content as strict UTF-8 bytes.
+	 * Encodes this content as strict UTF-8 [Bytes].
+	 *
+	 * Returns itself without copying when already [Bytes].
 	 */
 	fun encodeUtf8(): ByteEncodeResult
 
 	/**
-	 * Compares two payloads by content, bridging [Text] and [Bytes] via strict UTF-8 encoding
-	 * when their representations differ.
+	 * Returns `true` if [other] has the same logical content, bridging [Text] and [Bytes] via
+	 * strict UTF-8 when their representations differ.
+	 *
+	 * Returns `false` if a [Text] instance contains an unpaired UTF-16 surrogate and cannot be
+	 * encoded as UTF-8.
 	 */
 	fun contentEquals(other: FileData): Boolean = when (this) {
 		is Text -> when (other) {
@@ -60,19 +53,25 @@ sealed interface FileData {
 	}
 
 	/**
-	 * Immutable raw byte content read from [FileSystem].
+	 * Immutable raw byte content.
 	 *
-	 * Defensive copies on construction ([copyOf]) and export ([copyBytes]) guarantee that callers
-	 * cannot mutate cached snapshot bytes. Equality and hashing compare byte contents.
+	 * Both [copyOf] and [copyBytes] copy the backing array so callers cannot mutate stored bytes.
 	 */
 	class Bytes private constructor(private val rawBytes: ByteArray) : FileData {
-		/** Number of bytes in this payload. */
 		val size: Int get() = rawBytes.size
 
-		/** Returns the byte at [index] without copying the backing array. */
+		internal val contentHash: ContentHash by lazy(LazyThreadSafetyMode.PUBLICATION) {
+			ContentHash.of(rawBytes)
+		}
+
+		/**
+		 * Returns the byte at [index].
+		 *
+		 * @throws IndexOutOfBoundsException if [index] is outside `0..<size`.
+		 */
 		fun byteAt(index: Int): Byte = rawBytes[index]
 
-		/** Returns a fresh defensive copy of the backing byte array. */
+		/** Returns an independent copy of the stored bytes. */
 		fun copyBytes(): ByteArray = rawBytes.copyOf()
 
 		override fun decodeUtf8(): TextDecodeResult = try {
@@ -91,19 +90,14 @@ sealed interface FileData {
 		override fun toString(): String = "FileData.Bytes(size=$size)"
 
 		companion {
-			/** Creates an immutable [Bytes] instance from a defensive copy of [bytes]. */
+			/** Creates a [Bytes] instance from a copy of [bytes]. */
 			fun copyOf(bytes: ByteArray): Bytes = Bytes(bytes.copyOf())
 
 			internal fun wrapTrusted(bytes: ByteArray): Bytes = Bytes(bytes)
 		}
 	}
 
-	/**
-	 * Text content supplied by an in-memory overlay.
-	 *
-	 * Calling [encodeUtf8] returns [ByteEncodeResult.InvalidUtf16] if [text] contains an unpaired
-	 * UTF-16 surrogate.
-	 */
+	/** Text content backed by a Kotlin [String]. */
 	@JvmInline
 	value class Text(val text: String) : FileData {
 		override fun decodeUtf8(): TextDecodeResult = TextDecodeResult.Ok(text)
@@ -116,4 +110,22 @@ sealed interface FileData {
 
 		override fun toString(): String = "FileData.Text(length=${text.length})"
 	}
+}
+
+/** Result of [FileData.decodeUtf8]. */
+sealed interface TextDecodeResult {
+	@JvmInline
+	value class Ok(val text: String) : TextDecodeResult
+
+	/** The stored bytes are not valid UTF-8. */
+	data object InvalidUtf8 : TextDecodeResult
+}
+
+/** Result of [FileData.encodeUtf8]. */
+sealed interface ByteEncodeResult {
+	@JvmInline
+	value class Ok(val bytes: FileData.Bytes) : ByteEncodeResult
+
+	/** The text contains an unpaired UTF-16 surrogate and cannot be encoded as UTF-8. */
+	data object InvalidUtf16 : ByteEncodeResult
 }

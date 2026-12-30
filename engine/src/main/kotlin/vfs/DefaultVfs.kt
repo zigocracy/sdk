@@ -1,5 +1,7 @@
 package com.zigocracy.sdk.engine.vfs
 
+import java.util.concurrent.atomic.AtomicLong
+
 /**
  * Default thread-safe [Vfs] implementation backed by a [FileSystem].
  *
@@ -11,6 +13,8 @@ class DefaultVfs(
 	private val fileSystem: FileSystem = OsFileSystem(),
 	durabilityRules: List<DurabilityRule> = emptyList(),
 ) : Vfs {
+	override val vfsId: VfsId = VfsId(nextVfsId.incrementAndGet())
+
 	private val sortedRules: List<DurabilityRule> =
 		durabilityRules.sortedByDescending { it.prefix.raw.length }
 
@@ -142,6 +146,7 @@ class DefaultVfs(
 	}
 
 	override fun createSnapshot(): VfsSnapshot = DefaultVfsSnapshot(
+		vfsId = vfsId,
 		interner = interner,
 		frozenState = state,
 		fileSystem = fileSystem,
@@ -155,5 +160,9 @@ class DefaultVfs(
 				state = current.withTables(diskCache = current.diskCache.set(id.raw, result))
 			}
 		}
+	}
+
+	companion {
+		private val nextVfsId = AtomicLong(0L)
 	}
 }

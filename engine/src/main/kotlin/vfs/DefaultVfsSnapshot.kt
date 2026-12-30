@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
  * populate an empty shared cache slot without overwriting concurrent syncs.
  */
 internal class DefaultVfsSnapshot(
+	override val vfsId: VfsId,
 	private val interner: PathInterner,
 	private val frozenState: VfsState,
 	private val fileSystem: FileSystem,
@@ -30,6 +31,9 @@ internal class DefaultVfsSnapshot(
 		val resolved = parentDir.resolve(relativePath) ?: return null
 		return interner.intern(resolved)
 	}
+
+	override fun hasOverlay(id: FileId): Boolean =
+		frozenState.overlays.get(id.raw) != null
 
 	override fun read(id: FileId): VfsReadResult {
 		frozenState.overlays.get(id.raw)?.let { return VfsReadResult.Found(it) }
