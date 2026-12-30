@@ -36,10 +36,15 @@ class ZonAstTest {
 				.map { file ->
 					dynamicTest(file.fileName.toString()) {
 						val source = Files.readString(file)
-						val doc = parseZonAst(source)
+						val stream = Parser.parseZon(StringTextStream(source))
+						val doc = stream.toZonAst(source)
 						assertTrue(
-							doc.diagnostics.isEmpty(),
-							"Unexpected diagnostics in ${file.fileName}: ${doc.diagnostics}",
+							stream.diagnostics.isEmpty(),
+							"Unexpected syntax diagnostics in ${file.fileName}: ${stream.diagnostics}",
+						)
+						assertTrue(
+							doc.astDiagnostics.isEmpty(),
+							"Unexpected ZON diagnostics in ${file.fileName}: ${doc.astDiagnostics}",
 						)
 						assertTrue(
 							doc.root !is ZonError,
@@ -65,7 +70,7 @@ class ZonAstTest {
 			""".trimIndent()
 			val doc = parseZonAst(source)
 
-			assertTrue(doc.diagnostics.isEmpty())
+			assertTrue(doc.astDiagnostics.isEmpty())
 			val struct = assertInstanceOf<ZonStruct>(doc.root)
 			assertEquals("zigocracy", assertInstanceOf<ZonEnumLiteral>(struct["name"]).name)
 			assertEquals("0.1.0", assertInstanceOf<ZonString>(struct["version"]).value)
@@ -110,7 +115,7 @@ class ZonAstTest {
 		).map { (label, nl) ->
 			dynamicTest(label) {
 				val doc = parseZonAst("\\\\first${nl}\\\\second")
-				assertTrue(doc.diagnostics.isEmpty())
+				assertTrue(doc.astDiagnostics.isEmpty())
 				assertEquals("first\nsecond", assertInstanceOf<ZonString>(doc.root).value)
 			}
 		}
@@ -119,7 +124,7 @@ class ZonAstTest {
 		fun `decodes quoted identifiers for enum literals and struct field names`() {
 			val doc = parseZonAst(""".{ .@"kebab-key" = .@"enum-val" }""")
 
-			assertTrue(doc.diagnostics.isEmpty())
+			assertTrue(doc.astDiagnostics.isEmpty())
 			val struct = assertInstanceOf<ZonStruct>(doc.root)
 			assertEquals("enum-val", assertInstanceOf<ZonEnumLiteral>(struct["kebab-key"]).name)
 		}
@@ -144,7 +149,7 @@ class ZonAstTest {
 		).map { (label, source, expectedCode) ->
 			dynamicTest(label) {
 				val doc = parseZonAst(source)
-				assertEquals([expectedCode], doc.diagnostics.map { it.code })
+				assertEquals([expectedCode], doc.astDiagnostics.map { it.code })
 			}
 		}
 
@@ -154,7 +159,7 @@ class ZonAstTest {
 
 			assertEquals(
 				[DiagnosticCode.ZonError.NullByteInIdentifier, DiagnosticCode.ZonError.NegativeZero],
-				doc.diagnostics.map { it.code },
+				doc.astDiagnostics.map { it.code },
 			)
 		}
 	}

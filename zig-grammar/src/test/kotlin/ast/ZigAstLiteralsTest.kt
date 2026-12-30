@@ -17,15 +17,15 @@ import kotlin.text.unicode.CodePoint
 class ZigAstLiteralsTest {
 
 	@Test
-	fun `reuses stream diagnostics list without copying when no AST errors occur`() {
+	fun `returns empty AST diagnostics without copying stream diagnostics when no AST errors occur`() {
 		val source = "42"
 		val state = ParserState(StringTextStream(source))
 		val mark = state.startRoot()
 		state.parseExpression()
 		val stream = state.finishRoot(mark, NodeKind.File)
 
-		val [_, diagnostics] = ZigAstBuilder(stream, source).buildRootExpression()
-		assertSame(stream.diagnostics, diagnostics)
+		val [_, astDiagnostics] = ZigAstBuilder(stream, source).buildRootExpression()
+		assertTrue(astDiagnostics.isEmpty())
 	}
 
 	@Test

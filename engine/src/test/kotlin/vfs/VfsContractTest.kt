@@ -2,6 +2,7 @@ package com.zigocracy.sdk.engine.vfs
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -322,6 +323,49 @@ class VfsContractTest {
 			}
 			for (task in tasks) task.get(10, TimeUnit.SECONDS)
 		}
+	}
+
+	@Test
+	fun `each DefaultVfs allocates a distinct VfsId propagated to its snapshots`() {
+		val vfsA = DefaultVfs(InMemoryFileSystem())
+		val vfsB = DefaultVfs(InMemoryFileSystem())
+
+		assertNotEquals(vfsA.vfsId, vfsB.vfsId)
+		assertEquals(vfsA.vfsId, vfsA.createSnapshot().vfsId)
+		assertEquals(vfsB.vfsId, vfsB.createSnapshot().vfsId)
+	}
+
+	@Test
+	fun `hasOverlay reflects frozen overlay state for disk, virtual, and unknown files`() {
+		val fs = InMemoryFileSystem()
+		val vfs = DefaultVfs(fs)
+		val diskFile = systemPath("c:/proj/main.zig")
+		val virtualFile = virtualPath("/untitled/1.zig")
+		fs.putText(diskFile, "const a = 1;")
+
+		val diskId = vfs.intern(diskFile)
+		val virtualId = vfs.intern(virtualFile)
+
+		val before = vfs.createSnapshot()
+		assertFalse(before.hasOverlay(diskId))
+		assertFalse(before.hasOverlay(virtualId))
+		assertFalse(before.hasOverlay(FileId(999)))
+
+		vfs.setOverlay(diskFile, "const a = 2;")
+		vfs.setOverlay(virtualFile, "const b = 3;")
+
+		val withOverlays = vfs.createSnapshot()
+		assertFalse(before.hasOverlay(diskId))
+		assertTrue(withOverlays.hasOverlay(diskId))
+		assertTrue(withOverlays.hasOverlay(virtualId))
+
+		vfs.removeOverlay(diskFile)
+		vfs.removeOverlay(virtualFile)
+
+		val after = vfs.createSnapshot()
+		assertFalse(after.hasOverlay(diskId))
+		assertFalse(after.hasOverlay(virtualId))
+		assertTrue(withOverlays.hasOverlay(diskId))
 	}
 
 	private fun systemPath(raw: String): VfsPath.System {

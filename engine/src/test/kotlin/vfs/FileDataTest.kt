@@ -3,6 +3,8 @@ package com.zigocracy.sdk.engine.vfs
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertInstanceOf
@@ -63,5 +65,27 @@ class FileDataTest {
 
 		val zeroCopy = assertInstanceOf<ByteEncodeResult.Ok>(bytes.encodeUtf8())
 		assertTrue(zeroCopy.bytes === bytes)
+	}
+
+	@Test
+	fun `Bytes contentHash computes SHA-256 lazily and distinguishes CRLF and BOM`() {
+		val empty = FileData.Bytes.copyOf(ByteArray(0))
+		assertEquals(
+			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			empty.contentHash.toHexString(),
+		)
+		assertSame(empty.contentHash, empty.contentHash)
+
+		val lf = FileData.Bytes.copyOf("const a = 1;\n".encodeToByteArray())
+		val lfCopy = FileData.Bytes.copyOf("const a = 1;\n".encodeToByteArray())
+		val crlf = FileData.Bytes.copyOf("const a = 1;\r\n".encodeToByteArray())
+		val bomLf = FileData.Bytes.copyOf(
+			byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "const a = 1;\n".encodeToByteArray(),
+		)
+
+		assertEquals(lf.contentHash, lfCopy.contentHash)
+		assertEquals(lf.contentHash.hashCode(), lfCopy.contentHash.hashCode())
+		assertNotEquals(lf.contentHash, crlf.contentHash)
+		assertNotEquals(lf.contentHash, bomLf.contentHash)
 	}
 }

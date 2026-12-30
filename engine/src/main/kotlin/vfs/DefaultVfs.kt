@@ -1,5 +1,7 @@
 package com.zigocracy.sdk.engine.vfs
 
+import java.util.concurrent.atomic.AtomicLong
+
 /**
  * Default thread-safe [Vfs] implementation backed by a [FileSystem].
  *
@@ -11,6 +13,8 @@ class DefaultVfs(
 	private val fileSystem: FileSystem = OsFileSystem(),
 	durabilityRules: List<DurabilityRule> = emptyList(),
 ) : Vfs {
+	override val vfsId: VfsId = VfsId(nextVfsId.incrementAndGet())
+
 	private val sortedRules: List<DurabilityRule> =
 		durabilityRules.sortedByDescending { it.prefix.raw.length }
 
@@ -43,24 +47,26 @@ class DefaultVfs(
 			val current = state
 			val existingOverlay = current.overlays.get(id.raw)
 			if (existingOverlay != null) {
-				if (existingOverlay.text == text) return false
+				if (existingOverlay.data.text == text) return false
 				state = current.withBumpedRevision(
 					durability = durability,
-					overlays = current.overlays.set(id.raw, newOverlay),
+					overlays = current.overlays.set(id.raw, OverlayEntry(newOverlay, matchedDiskBytes = null)),
 				)
 				return true
 			}
 
-			val updatedOverlays = current.overlays.set(id.raw, newOverlay)
 			val cachedDisk = current.diskCache.get(id.raw)
 			if (cachedDisk is VfsReadResult.Found && cachedDisk.data.contentEquals(newOverlay)) {
-				state = current.withTables(overlays = updatedOverlays)
+				val matchedBytes = cachedDisk.data as? FileData.Bytes
+				state = current.withTables(
+					overlays = current.overlays.set(id.raw, OverlayEntry(newOverlay, matchedBytes)),
+				)
 				return false
 			}
 
 			state = current.withBumpedRevision(
 				durability = durability,
-				overlays = updatedOverlays,
+				overlays = current.overlays.set(id.raw, OverlayEntry(newOverlay, matchedDiskBytes = null)),
 			)
 			return true
 		}
@@ -93,7 +99,7 @@ class DefaultVfs(
 				val removedOverlay = current.overlays.get(id.raw) ?: return false
 				val updatedOverlays = current.overlays.set(id.raw, null)
 				val updatedDiskCache = current.diskCache.set(id.raw, freshDisk)
-				val changed = !VfsReadResult.Found(removedOverlay).contentEquals(freshDisk)
+				val changed = !VfsReadResult.Found(removedOverlay.data).contentEquals(freshDisk)
 
 				state = if (changed) {
 					current.withBumpedRevision(
@@ -142,6 +148,7 @@ class DefaultVfs(
 	}
 
 	override fun createSnapshot(): VfsSnapshot = DefaultVfsSnapshot(
+		vfsId = vfsId,
 		interner = interner,
 		frozenState = state,
 		fileSystem = fileSystem,
@@ -155,5 +162,9 @@ class DefaultVfs(
 				state = current.withTables(diskCache = current.diskCache.set(id.raw, result))
 			}
 		}
+	}
+
+	companion {
+		private val nextVfsId = AtomicLong(0L)
 	}
 }

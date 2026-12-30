@@ -12,55 +12,85 @@ data class DurabilityRule(
 )
 
 /**
- * A thread-safe virtual file system for a Zig workspace.
+ * A thread-safe virtual file system for one isolated environment (such as a local OS or a
+ * container).
  *
- * A workspace mixes files on disk, unsaved overlays, and virtual files. Reading directly from a
- * changing workspace while background analysis runs causes races and torn reads. [Vfs] splits
- * writes from reads: you apply edits and disk refreshes to [Vfs], then take an immutable
- * [VfsSnapshot] for analysis.
- *
- * Operations fall into three groups:
- * - **Path identity ([intern], [pathOf]):** maps each [VfsPath] to an eternal 4-byte [FileId]
- *   used by snapshots, graphs, and caches.
- * - **Overlays and disk sync ([setOverlay], [removeOverlay], [sync]):** updates workspace state
- *   and returns `true` only when the file's *visible content* changes.
- * - **Snapshots ([createSnapshot]):** captures an immutable [VfsSnapshot] for concurrent readers.
+ * Disk files change asynchronously while editors hold unsaved buffers and background threads
+ * analyze code. [Vfs] separates writes from reads: apply edits and disk refreshes here, then
+ * capture an immutable [VfsSnapshot] for concurrent readers.
  *
  * ```kotlin
  * val vfs = DefaultVfs()
- * val id = vfs.intern(mainPath)
+ * val mainId = vfs.intern(mainPath)
  * vfs.setOverlay(mainPath, "pub fn main() void {}")
  *
  * val snapshot = vfs.createSnapshot()
- * val result = snapshot.read(id)
+ * val result = snapshot.read(mainId)
  * ```
  *
- * ### Working with Overlays and Disk Sync
- * Call [setOverlay] to shadow a file with in-memory text. The overlay stays active across new
- * snapshots until you call [removeOverlay]. When files change on disk, call [sync] to refresh
- * the shared cache. Any active overlay remains visible, so syncing an overlaid file refreshes
- * the disk cache silently and returns `false`.
+ * ### File and VFS Identity
+ *
+ * Calling [intern] maps any canonical [VfsPath] to a permanent [FileId] used for all lookups
+ * within this VFS and its snapshots.
+ *
+ * Separate VFS instances assign file IDs independently, so the same ID can refer to different
+ * files in two environments. To distinguish them, each VFS has a process-unique [VfsId] (shared
+ * by its snapshots) — pair [VfsId] with [FileId] whenever you track files across multiple
+ * instances.
+ *
+ * ### Overlays and Disk Sync
+ *
+ * Each file in a VFS comes from one of two sources: an in-memory **overlay** (such as an unsaved
+ * editor buffer or a virtual file) or the underlying [FileSystem] on disk. When both exist for
+ * the same path, the overlay takes precedence:
+ *
+ * - Call [setOverlay] to shadow a path with in-memory text. The overlay stays active in future
+ *   snapshots until you call [removeOverlay].
+ * - Disk reads are cached across snapshots, so external edits on disk are not picked up
+ *   automatically. Call [sync] when your file watcher reports a disk change (or call
+ *   [removeOverlay], which refreshes a [VfsPath.System] path from disk automatically).
+ * - If [sync] runs while an overlay is active, the disk cache updates quietly underneath while
+ *   the overlay remains visible.
+ *
+ * To check whether a file is backed by an active overlay without reading from disk, call
+ * [VfsSnapshot.hasOverlay].
  *
  * ### Tracking Changes
- * Every change to visible content advances a monotonic [VfsRevision]. Grouping stable paths like
- * the Zig standard library under [Durability.High] lets downstream caches skip re-checking them
- * when only [Durability.Low] project files change. Unchanged writes return `false` and leave all
- * revisions untouched.
  *
- * ### Reading and Parsing Files
- * Once you hold a [VfsSnapshot], choose the layer that fits your task:
- * - For raw bytes or text (such as `@embedFile`), call [VfsSnapshot.read] to get [FileData].
- * - For single-pass Zig or ZON parsing (such as CLI tools), call
- *   [ParsedFile.parse][com.zigocracy.sdk.engine.parse.ParsedFile.parse].
- * - For repeated queries across edits (such as an LSP server), share a
- *   [ParseCache][com.zigocracy.sdk.engine.parse.ParseCache].
+ * Every mutation method ([setOverlay], [removeOverlay], [sync]) returns `true` only when a file's
+ * *visible content* actually changes. Each visible change advances a monotonic [VfsRevision],
+ * which you can read from [VfsSnapshot.revision] to tell whether anything changed since your last
+ * snapshot.
+ *
+ * To avoid re-validating stable libraries every time a user edits a source file, you can assign
+ * directory subtrees to [Durability] tiers (from volatile [Durability.Low] to stable
+ * [Durability.High]) via [DurabilityRule]. Each snapshot tracks the latest revision per tier via
+ * [VfsSnapshot.lastChangedAt], letting caches skip work on high-durability inputs when only
+ * low-durability files changed.
+ *
+ * ### Reading and Parsing
+ *
+ * [Vfs] only stores raw file content; pick the reading layer that fits your use case:
+ * - **Raw bytes or UTF-8 text:** call [VfsSnapshot.read] to get [FileData] (useful for binary
+ *   assets or `@embedFile`).
+ * - **One-off Zig or ZON parsing:** call
+ *   [parseZig][com.zigocracy.sdk.engine.parse.parseZig],
+ *   [parseZon][com.zigocracy.sdk.engine.parse.parseZon], or
+ *   [parseContent][com.zigocracy.sdk.engine.parse.parseContent] for stateless, single-pass tools
+ *   such as a CLI.
+ * - **Incremental analysis across edits:** share a
+ *   [ParseCache][com.zigocracy.sdk.engine.parse.ParseCache] to reuse parse results across
+ *   snapshots (such as in an LSP server or IDE).
  *
  * @see VfsSnapshot
  */
-interface Vfs {
-	// region Path Identity
+sealed interface Vfs {
+	// region Identity
 
-	/** Returns the eternal [FileId] for [path], allocating one on first sight. */
+	/** Process-unique identifier of this [Vfs], shared by every [VfsSnapshot] it creates. */
+	val vfsId: VfsId
+
+	/** Returns the stable [FileId] for [path] within this VFS, allocating one on first sight. */
 	fun intern(path: VfsPath): FileId
 
 	/** Returns the canonical [VfsPath] for [id], or `null` if [id] is unknown to this VFS. */
@@ -116,14 +146,14 @@ interface Vfs {
 
 	// region Snapshots
 
-	/** Captures an immutable [VfsSnapshot] of the current workspace state. */
+	/** Captures an immutable [VfsSnapshot] of the current VFS state. */
 	fun createSnapshot(): VfsSnapshot
 
 	// endregion
 }
 
 /**
- * An immutable workspace view shared across concurrent analysis threads.
+ * An immutable view of a [Vfs], safe to share across concurrent analysis threads.
  *
  * Active overlays and previously cached disk entries are frozen when the snapshot is created.
  * Uncached system paths load lazily through [FileSystem] on first access and stay memoized for
@@ -139,7 +169,11 @@ interface Vfs {
  *
  * @see Vfs.createSnapshot
  */
-interface VfsSnapshot {
+sealed interface VfsSnapshot {
+	/** Process-unique identifier of the [Vfs] that created this snapshot. */
+	val vfsId: VfsId
+
+	/** Monotonic [VfsRevision] captured when this snapshot was created. */
 	val revision: VfsRevision
 
 	/**
@@ -164,6 +198,14 @@ interface VfsSnapshot {
 	 *   or [relativePath] is invalid or escapes above the root.
 	 */
 	fun resolveRelative(anchor: FileId, relativePath: String): FileId?
+
+	/**
+	 * Returns `true` if [id] has an active overlay in this snapshot. Does not access [FileSystem].
+	 *
+	 * @see Vfs.setOverlay
+	 * @see Vfs.removeOverlay
+	 */
+	fun hasOverlay(id: FileId): Boolean
 
 	/**
 	 * Reads the [VfsReadResult] for [id] in this snapshot.

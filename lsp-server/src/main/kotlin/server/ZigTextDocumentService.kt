@@ -95,9 +95,7 @@ internal class ZigTextDocumentService(
 		diagnosticTasks.remove(uri)?.cancel(true)
 
 		vfs.removeOverlay(closed.path)
-		if (closed.path is VfsPath.Virtual) {
-			parseCache.evict(closed.fileId)
-		}
+		parseCache.evictOverlay(vfs.vfsId, closed.fileId)
 
 		// Clear diagnostics synchronously on close so stale entries never linger after external
 		// disk edits until workspace-wide analysis owns closed files.
@@ -124,7 +122,7 @@ internal class ZigTextDocumentService(
 
 		return CompletableFuture.supplyAsync {
 			when (val parsed = parseCache.parse(snapshot, doc.fileId, doc.mode)) {
-				is ParseResult.Parsed -> SemanticTokens(LspTokenCollector(parsed.file).collectAndEncode())
+				is ParseResult.Ok -> SemanticTokens(LspTokenCollector(parsed.content).collectAndEncode())
 				else -> SemanticTokens(emptyList())
 			}
 		}
@@ -164,8 +162,8 @@ internal class ZigTextDocumentService(
 		snapshot: VfsSnapshot,
 	): List<Diagnostic> = try {
 		when (val result = parseCache.parse(snapshot, fileId, mode)) {
-			is ParseResult.Parsed -> {
-				val collector = LspDiagnosticCollector(result.file, server.clientSupportsRelatedInformation)
+			is ParseResult.Ok -> {
+				val collector = LspDiagnosticCollector(result.content, server.clientSupportsRelatedInformation)
 				collector.collectAndEncode(uri)
 			}
 			is ParseResult.NotFound, is ParseResult.IsDirectory -> emptyList()

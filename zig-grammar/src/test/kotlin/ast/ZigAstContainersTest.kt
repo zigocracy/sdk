@@ -213,14 +213,14 @@ class ZigAstContainersTest {
 			val enumType = assertInstanceOf<ZigType.Enum>(expr)
 			assertEquals(
 				[
-					DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerValue,
 					DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerNotLast,
+					DiagnosticCode.ZigAstError.NonExhaustiveEnumMarkerValue,
 					DiagnosticCode.ZigAstError.DuplicateNonExhaustiveEnumMarker,
 				],
 				diags.map { it.code },
 			)
-			assertEquals("1", source.substring(diags[0].startOffset, diags[0].endOffset))
-			assertEquals("_", source.substring(diags[1].startOffset, diags[1].endOffset))
+			assertEquals("_", source.substring(diags[0].startOffset, diags[0].endOffset))
+			assertEquals("1", source.substring(diags[1].startOffset, diags[1].endOffset))
 			assertEquals("_", source.substring(diags[2].startOffset, diags[2].endOffset))
 
 			assertFalse(enumType.isExhaustive)

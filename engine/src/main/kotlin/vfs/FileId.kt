@@ -1,10 +1,14 @@
 package com.zigocracy.sdk.engine.vfs
 
 /**
- * Opaque, process-eternal identifier for a canonical [VfsPath].
+ * Opaque identifier for a canonical [VfsPath] inside a single [Vfs].
  *
- * [Vfs.intern] assigns a stable [FileId] to any valid path — including paths that do not exist on
- * disk or point to a directory — and IDs are never recycled when a file is deleted or moved.
+ * [Vfs.intern] assigns a [FileId] to any valid path — whether it refers to an existing file,
+ * a directory, or a missing path. The mapping is permanent: an assigned ID is never reassigned
+ * to another path when files are moved or deleted.
+ *
+ * @see Vfs
+ * @see VfsId
  */
 @JvmInline
 value class FileId internal constructor(internal val raw: Int) : Comparable<FileId> {

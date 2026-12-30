@@ -1,6 +1,7 @@
 package com.zigocracy.sdk.lsp.analysis
 
-import com.zigocracy.sdk.engine.parse.ParsedFile
+import com.zigocracy.sdk.engine.parse.ParsedContent
+import com.zigocracy.sdk.engine.parse.collectSyntaxDiagnostics
 import com.zigocracy.sdk.zig.ZigVersion
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticPresentation
 import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
@@ -9,15 +10,14 @@ import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity as ZigSeverity
 import org.eclipse.lsp4j.DiagnosticSeverity as LspSeverity
 
 internal class LspDiagnosticCollector(
-	private val parsedFile: ParsedFile,
+	private val content: ParsedContent,
 	private val supportsRelatedInformation: Boolean
 ) {
 	fun collectAndEncode(uri: String): List<Diagnostic> {
 		val lspDiagnostics = mutableListOf<Diagnostic>()
-		val stream = parsedFile.stream
-		val lineMap = parsedFile.sourceFile.lineMap
+		val lineMap = content.lineMap
 
-		for (diag in stream.diagnostics) {
+		for (diag in collectSyntaxDiagnostics(content)) {
 			val startCoords = lineMap.getCoordinates(diag.startOffset)
 			val endCoords = lineMap.getCoordinates(diag.endOffset)
 

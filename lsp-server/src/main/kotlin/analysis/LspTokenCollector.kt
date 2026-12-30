@@ -1,17 +1,17 @@
 package com.zigocracy.sdk.lsp.analysis
 
-import com.zigocracy.sdk.engine.parse.ParsedFile
+import com.zigocracy.sdk.engine.parse.ParsedContent
 import com.zigocracy.sdk.lsp.server.ZigocracyLanguageServer
 import com.zigocracy.sdk.zig.syntax.TokenEvent
 import com.zigocracy.sdk.zig.syntax.VisualGroup
 import com.zigocracy.sdk.zig.syntax.classifyToVisualGroup
 
-internal class LspTokenCollector(private val parsedFile: ParsedFile) {
+internal class LspTokenCollector(private val content: ParsedContent) {
 	private val tokensData = mutableListOf<Int>()
 
 	fun collectAndEncode(): List<Int> {
-		val stream = parsedFile.stream
-		val lineMap = parsedFile.sourceFile.lineMap
+		val stream = content.stream
+		val lineMap = content.lineMap
 
 		var absOffset = 0
 		var prevLine = 0

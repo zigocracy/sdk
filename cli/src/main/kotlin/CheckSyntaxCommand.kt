@@ -17,7 +17,8 @@ import com.zigocracy.sdk.cli.syntax_highlight.DarkSyntaxHighlightTheme
 import com.zigocracy.sdk.cli.syntax_highlight.LightSyntaxHighlightTheme
 import com.zigocracy.sdk.engine.parse.ParseMode
 import com.zigocracy.sdk.engine.parse.ParseResult
-import com.zigocracy.sdk.engine.parse.ParsedFile
+import com.zigocracy.sdk.engine.parse.collectSyntaxDiagnostics
+import com.zigocracy.sdk.engine.parse.parseContent
 import com.zigocracy.sdk.engine.vfs.DefaultVfs
 import com.zigocracy.sdk.engine.vfs.OsFileSystem
 import com.zigocracy.sdk.engine.vfs.VfsPath
@@ -142,7 +143,7 @@ internal class CheckSyntaxCommand : CliktCommand(name = "check-syntax") {
 				LangMode.Zig -> ParseMode.Zig
 			}
 
-			when (val result = ParsedFile.parse(snapshot, fileId, mode)) {
+			when (val result = parseContent(snapshot, fileId, mode)) {
 				is ParseResult.NotFound -> {
 					echo("  ✗ Error: File not found '$path'")
 					totalErrors++
@@ -168,12 +169,13 @@ internal class CheckSyntaxCommand : CliktCommand(name = "check-syntax") {
 					totalErrors++
 				}
 
-				is ParseResult.Parsed -> {
+				is ParseResult.Ok -> {
 					try {
-						val parsed = result.file
-						if (parsed.stream.diagnostics.isNotEmpty()) {
-							totalErrors += parsed.stream.diagnostics.size
-							formatter.report(terminal, path, parsed.sourceFile, parsed.stream, theme)
+						val content = result.content
+						val diagnostics = collectSyntaxDiagnostics(content)
+						if (diagnostics.isNotEmpty()) {
+							totalErrors += diagnostics.size
+							formatter.report(terminal, path, content, diagnostics, theme)
 						}
 					} catch (e: Exception) {
 						val reason = e.localizedMessage ?: e::class.simpleName ?: "Unknown failure"

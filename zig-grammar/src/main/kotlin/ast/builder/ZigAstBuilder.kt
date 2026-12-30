@@ -114,8 +114,6 @@ internal class ZigAstBuilder(
 		list.add(SyntaxDiagnostic(code, startOffset, width))
 	}
 
-	private fun collectDiagnostics(): List<SyntaxDiagnostic> {
-		val extra = astDiagnostics ?: return stream.diagnostics
-		return stream.diagnostics + extra
-	}
+	private fun collectDiagnostics(): List<SyntaxDiagnostic> =
+		astDiagnostics ?: emptyList()
 }
