@@ -95,9 +95,7 @@ internal class ZigTextDocumentService(
 		diagnosticTasks.remove(uri)?.cancel(true)
 
 		vfs.removeOverlay(closed.path)
-		if (closed.path is VfsPath.Virtual) {
-			parseCache.evict(closed.fileId)
-		}
+		parseCache.evictOverlay(vfs.vfsId, closed.fileId)
 
 		// Clear diagnostics synchronously on close so stale entries never linger after external
 		// disk edits until workspace-wide analysis owns closed files.

@@ -35,8 +35,11 @@ internal class DefaultVfsSnapshot(
 	override fun hasOverlay(id: FileId): Boolean =
 		frozenState.overlays.get(id.raw) != null
 
+	internal fun overlayDiskBytes(id: FileId): FileData.Bytes? =
+		frozenState.overlays.get(id.raw)?.matchedDiskBytes
+
 	override fun read(id: FileId): VfsReadResult {
-		frozenState.overlays.get(id.raw)?.let { return VfsReadResult.Found(it) }
+		frozenState.overlays.get(id.raw)?.let { return VfsReadResult.Found(it.data) }
 		memoizedReads[id.raw]?.let { return it }
 		frozenState.diskCache.get(id.raw)?.let { return it }
 

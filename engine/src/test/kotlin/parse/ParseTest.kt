@@ -107,6 +107,17 @@ class ParseTest {
 		assertEquals(2, parsed.lineMap.getLineCount())
 	}
 
+	@Test
+	fun `ParseMode forPath classifies zon files and virtual languageId`() {
+		assertEquals(ParseMode.Zon, ParseMode.forPath(requireSystem("c:/proj/build.zig.zon")))
+		assertEquals(ParseMode.Zig, ParseMode.forPath(requireSystem("c:/proj/main.zig")))
+
+		val virtual = VfsPath.Virtual.parse("/untitled/1")
+		assertNotNull(virtual)
+		assertEquals(ParseMode.Zon, ParseMode.forPath(virtual, languageId = "zon"))
+		assertEquals(ParseMode.Zig, ParseMode.forPath(virtual, languageId = "zig"))
+	}
+
 	private fun requireSystem(raw: String): VfsPath.System {
 		val path = VfsPath.System.parse(raw)
 		assertNotNull(path)

@@ -2,6 +2,7 @@ package com.zigocracy.sdk.lsp.server
 
 import com.zigocracy.sdk.engine.parse.DefaultParseCache
 import com.zigocracy.sdk.engine.parse.ParseMode
+import com.zigocracy.sdk.engine.parse.ParseResult
 import com.zigocracy.sdk.engine.vfs.DefaultVfs
 import com.zigocracy.sdk.engine.vfs.InMemoryFileSystem
 import com.zigocracy.sdk.engine.vfs.IoErrorKind
@@ -21,8 +22,10 @@ import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertInstanceOf
 import org.junit.jupiter.api.assertNotNull
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
@@ -106,8 +109,9 @@ class ZigTextDocumentServiceTest {
 		fs.putText(path, "pub fn main() void {}")
 
 		val vfs = DefaultVfs(fs)
+		val cache = DefaultParseCache()
 		val client = RecordingLanguageClient()
-		val server = ZigocracyLanguageServer(onExit = {}, vfs = vfs, parseCache = DefaultParseCache())
+		val server = ZigocracyLanguageServer(onExit = {}, vfs = vfs, parseCache = cache)
 		server.connect(client)
 
 		val uri = "file:///c%3A/proj/clean.zig"
@@ -123,15 +127,20 @@ class ZigTextDocumentServiceTest {
 			)
 		)
 		assertTrue(client.awaitDiagnostics().diagnostics.isNotEmpty())
+		val fileId = vfs.intern(path)
+		val beforeClose = assertInstanceOf<ParseResult.Ok<*>>(cache.parseZig(vfs.createSnapshot(), fileId)).content
 
 		server.textDocumentService.didClose(DidCloseTextDocumentParams(TextDocumentIdentifier(uri)))
 		val cleared = client.awaitDiagnostics()
 		assertEquals(uri, cleared.uri)
 		assertTrue(cleared.diagnostics.isEmpty())
 
-		// VFS overlay was removed and reverted to clean disk content
-		val diskResult = vfs.createSnapshot().read(vfs.intern(path))
+		// VFS overlay was removed and reverted to clean disk content; L1 overlay was evicted.
+		val diskResult = vfs.createSnapshot().read(fileId)
 		assertTrue(diskResult is VfsReadResult.Found)
+		vfs.setOverlay(path, "const broken = ;")
+		val afterReopen = assertInstanceOf<ParseResult.Ok<*>>(cache.parseZig(vfs.createSnapshot(), fileId)).content
+		assertNotSame(beforeClose, afterReopen)
 	}
 
 	@Test

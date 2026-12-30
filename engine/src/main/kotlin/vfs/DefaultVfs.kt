@@ -47,24 +47,26 @@ class DefaultVfs(
 			val current = state
 			val existingOverlay = current.overlays.get(id.raw)
 			if (existingOverlay != null) {
-				if (existingOverlay.text == text) return false
+				if (existingOverlay.data.text == text) return false
 				state = current.withBumpedRevision(
 					durability = durability,
-					overlays = current.overlays.set(id.raw, newOverlay),
+					overlays = current.overlays.set(id.raw, OverlayEntry(newOverlay, matchedDiskBytes = null)),
 				)
 				return true
 			}
 
-			val updatedOverlays = current.overlays.set(id.raw, newOverlay)
 			val cachedDisk = current.diskCache.get(id.raw)
 			if (cachedDisk is VfsReadResult.Found && cachedDisk.data.contentEquals(newOverlay)) {
-				state = current.withTables(overlays = updatedOverlays)
+				val matchedBytes = cachedDisk.data as? FileData.Bytes
+				state = current.withTables(
+					overlays = current.overlays.set(id.raw, OverlayEntry(newOverlay, matchedBytes)),
+				)
 				return false
 			}
 
 			state = current.withBumpedRevision(
 				durability = durability,
-				overlays = updatedOverlays,
+				overlays = current.overlays.set(id.raw, OverlayEntry(newOverlay, matchedDiskBytes = null)),
 			)
 			return true
 		}
@@ -97,7 +99,7 @@ class DefaultVfs(
 				val removedOverlay = current.overlays.get(id.raw) ?: return false
 				val updatedOverlays = current.overlays.set(id.raw, null)
 				val updatedDiskCache = current.diskCache.set(id.raw, freshDisk)
-				val changed = !VfsReadResult.Found(removedOverlay).contentEquals(freshDisk)
+				val changed = !VfsReadResult.Found(removedOverlay.data).contentEquals(freshDisk)
 
 				state = if (changed) {
 					current.withBumpedRevision(
