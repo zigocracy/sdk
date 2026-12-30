@@ -135,6 +135,29 @@ class ZigTextDocumentServiceTest {
 	}
 
 	@Test
+	fun `surfaces Zig AST diagnostics in source order alongside parser diagnostics`() {
+		val vfs = DefaultVfs(InMemoryFileSystem())
+		val client = RecordingLanguageClient()
+		val server = ZigocracyLanguageServer(onExit = {}, vfs = vfs, parseCache = DefaultParseCache())
+		server.connect(client)
+
+		val uri = "file:///c%3A/proj/ast_errors.zig"
+		val source = """
+			const a = .{ .x = 1, 2 };
+			const b = ;
+		""".trimIndent()
+		server.textDocumentService.didOpen(
+			DidOpenTextDocumentParams(TextDocumentItem(uri, "zig", 1, source))
+		)
+
+		val published = client.awaitDiagnostics()
+		assertEquals(uri, published.uri)
+		assertEquals(2, published.diagnostics.size)
+		assertEquals(0, published.diagnostics[0].range.start.line)
+		assertEquals(1, published.diagnostics[1].range.start.line)
+	}
+
+	@Test
 	fun `surfaces diagnostics for TooLarge, InvalidUtf8, and IoError while returning empty for NotFound`() {
 		val fs = InMemoryFileSystem()
 		val vfs = DefaultVfs(fs)

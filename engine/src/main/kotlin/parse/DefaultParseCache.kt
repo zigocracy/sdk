@@ -5,18 +5,17 @@ import com.github.benmanes.caffeine.cache.Caffeine
 import com.zigocracy.sdk.engine.vfs.FileData
 import com.zigocracy.sdk.engine.vfs.FileId
 import com.zigocracy.sdk.engine.vfs.TextDecodeResult
-import com.zigocracy.sdk.engine.vfs.VfsPath
 import com.zigocracy.sdk.engine.vfs.VfsReadResult
 import com.zigocracy.sdk.engine.vfs.VfsSnapshot
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executor
 
 /**
- * Weight-bounded [ParseCache] implementation that retains frequently queried files during one-off
- * scans over large dependency trees such as the Zig standard library.
+ * Weight-bounded [ParseCache] implementation that retains frequently queried files during scans
+ * over large dependency trees such as the Zig standard library.
  *
- * Each entry's weight is `sourceFile.width + 16 * stream.events.size`, approximating the memory
- * footprint of its decoded text and syntax events.
+ * Each entry's weight is `content.text.length + 16 * content.stream.events.size`, approximating
+ * the memory footprint of its decoded text and syntax events.
  *
  * @param maxWeight Maximum combined entry weight retained by the cache.
  * @param maintenanceExecutor Executor used for eviction maintenance. Defaults to same-thread
@@ -35,25 +34,47 @@ class DefaultParseCache(
 
 	private class CacheEntry(
 		val identityRef: WeakReference<Any>,
-		val parsed: ParsedFile,
+		val content: ParsedContent,
 	)
 
 	private val cache: Cache<CacheKey, CacheEntry> = Caffeine.newBuilder()
 		.maximumWeight(maxWeight)
-		.weigher<CacheKey, CacheEntry> { _, entry -> computeWeight(entry.parsed) }
+		.weigher<CacheKey, CacheEntry> { _, entry -> computeWeight(entry.content) }
 		.executor(maintenanceExecutor)
 		.build()
 
-	override fun parse(snapshot: VfsSnapshot, fileId: FileId, mode: ParseMode): ParseResult {
-		val key = CacheKey(fileId, mode)
-		val path = snapshot.pathOf(fileId)
-		if (path == null) {
-			cache.invalidate(key)
-			return ParseResult.NotFound
-		}
+	override fun parseZig(snapshot: VfsSnapshot, fileId: FileId): ParseResult<ParsedZig> =
+		parseCached(snapshot, fileId, ParseMode.Zig, ::parseZig) { it as? ParsedZig }
 
+	override fun parseZon(snapshot: VfsSnapshot, fileId: FileId): ParseResult<ParsedZon> =
+		parseCached(snapshot, fileId, ParseMode.Zon, ::parseZon) { it as? ParsedZon }
+
+	override fun evict(fileId: FileId) {
+		for (mode in ParseMode.entries) {
+			cache.invalidate(CacheKey(fileId, mode))
+		}
+	}
+
+	override fun clear() {
+		cache.invalidateAll()
+	}
+
+	internal fun cleanUp() {
+		cache.cleanUp()
+	}
+
+	internal fun estimatedSize(): Long = cache.estimatedSize()
+
+	private inline fun <T : ParsedContent> parseCached(
+		snapshot: VfsSnapshot,
+		fileId: FileId,
+		mode: ParseMode,
+		parseText: (String) -> T,
+		castOrNull: (ParsedContent) -> T?,
+	): ParseResult<T> {
+		val key = CacheKey(fileId, mode)
 		return when (val readResult = snapshot.read(fileId)) {
-			is VfsReadResult.Found -> parseFound(key, fileId, path, mode, readResult.data)
+			is VfsReadResult.Found -> parseFound(key, readResult.data, parseText, castOrNull)
 			is VfsReadResult.NotFound -> {
 				cache.invalidate(key)
 				ParseResult.NotFound
@@ -73,38 +94,22 @@ class DefaultParseCache(
 		}
 	}
 
-	override fun evict(fileId: FileId) {
-		for (mode in ParseMode.entries) {
-			cache.invalidate(CacheKey(fileId, mode))
-		}
-	}
-
-	override fun clear() {
-		cache.invalidateAll()
-	}
-
-	internal fun cleanUp() {
-		cache.cleanUp()
-	}
-
-	internal fun estimatedSize(): Long = cache.estimatedSize()
-
-	private fun parseFound(
+	private inline fun <T : ParsedContent> parseFound(
 		key: CacheKey,
-		fileId: FileId,
-		path: VfsPath,
-		mode: ParseMode,
 		data: FileData,
-	): ParseResult {
+		parseText: (String) -> T,
+		castOrNull: (ParsedContent) -> T?,
+	): ParseResult<T> {
 		val token = identityToken(data)
 		val existing = cache.getIfPresent(key)
-		if (existing != null) {
+		val existingTyped = existing?.let { castOrNull(it.content) }
+		if (existing != null && existingTyped != null) {
 			if (existing.identityRef.get() === token) {
-				return ParseResult.Parsed(existing.parsed)
+				return ParseResult.Ok(existingTyped)
 			}
-			if (matchesExistingText(existing.parsed.sourceFile.text, data)) {
-				cache.put(key, CacheEntry(WeakReference(token), existing.parsed))
-				return ParseResult.Parsed(existing.parsed)
+			if (matchesExistingText(existingTyped.text, data)) {
+				cache.put(key, CacheEntry(WeakReference(token), existingTyped))
+				return ParseResult.Ok(existingTyped)
 			}
 		}
 
@@ -116,9 +121,9 @@ class DefaultParseCache(
 			}
 		}
 
-		val parsed = ParsedFile.parseText(fileId, path, text, mode)
+		val parsed = parseText(text)
 		cache.put(key, CacheEntry(WeakReference(token), parsed))
-		return ParseResult.Parsed(parsed)
+		return ParseResult.Ok(parsed)
 	}
 
 	// FileData.Text is a @JvmInline value class; identity checks must target its underlying
@@ -137,13 +142,13 @@ class DefaultParseCache(
 
 	companion {
 		/**
-		 * Default weight ceiling (`sourceFile.width + 16 * stream.events.size`), roughly enough
-		 * to retain several thousand typical Zig source files including the standard library.
+		 * Default weight ceiling (`content.text.length + 16 * content.stream.events.size`), roughly
+		 * enough to retain several thousand typical Zig source files including the standard library.
 		 */
 		const val DEFAULT_MAX_WEIGHT: Long = 64_000_000L
 
-		internal fun computeWeight(parsed: ParsedFile): Int {
-			val estimate = parsed.sourceFile.width.toLong() + parsed.stream.events.size.toLong() * 16L
+		internal fun computeWeight(content: ParsedContent): Int {
+			val estimate = content.text.length.toLong() + content.stream.events.size.toLong() * 16L
 			return estimate.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
 		}
 	}

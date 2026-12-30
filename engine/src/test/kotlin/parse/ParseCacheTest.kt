@@ -3,6 +3,7 @@ package com.zigocracy.sdk.engine.parse
 import com.zigocracy.sdk.engine.vfs.DefaultVfs
 import com.zigocracy.sdk.engine.vfs.InMemoryFileSystem
 import com.zigocracy.sdk.engine.vfs.VfsPath
+import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertSame
@@ -27,15 +28,15 @@ class ParseCacheTest {
 		val utilsId = vfs.intern(utilsPath)
 
 		val s1 = vfs.createSnapshot()
-		val mainParsed1 = requireParsed(cache.parse(s1, mainId, ParseMode.Zig))
-		val utilsParsed1 = requireParsed(cache.parse(s1, utilsId, ParseMode.Zig))
+		val mainParsed1 = requireOk(cache.parseZig(s1, mainId))
+		val utilsParsed1 = requireOk(cache.parseZig(s1, utilsId))
 
 		// Edit main.zig (bumps Low revision)
 		assertTrue(vfs.setOverlay(mainPath, "pub fn main() !void {}"))
 		val s2 = vfs.createSnapshot()
 
-		val mainParsed2 = requireParsed(cache.parse(s2, mainId, ParseMode.Zig))
-		val utilsParsed2 = requireParsed(cache.parse(s2, utilsId, ParseMode.Zig))
+		val mainParsed2 = requireOk(cache.parseZig(s2, mainId))
+		val utilsParsed2 = requireOk(cache.parseZig(s2, utilsId))
 
 		assertNotSame(mainParsed1, mainParsed2)
 		assertSame(utilsParsed1, utilsParsed2)
@@ -49,8 +50,8 @@ class ParseCacheTest {
 		val id = vfs.intern(path)
 
 		vfs.setOverlay(path, "const x = 1;")
-		val p1 = requireParsed(cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
-		val p2 = requireParsed(cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
+		val p1 = requireOk(cache.parseZig(vfs.createSnapshot(), id))
+		val p2 = requireOk(cache.parseZig(vfs.createSnapshot(), id))
 
 		assertSame(p1, p2)
 	}
@@ -64,21 +65,21 @@ class ParseCacheTest {
 		val id = vfs.intern(path)
 
 		fs.putText(path, "const k = 10;")
-		val fromDisk = requireParsed(cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
+		val fromDisk = requireOk(cache.parseZig(vfs.createSnapshot(), id))
 
 		// didOpen with identical text switches FileData.Bytes -> FileData.Text
 		vfs.setOverlay(path, "const k = 10;")
-		val fromOverlay = requireParsed(cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
+		val fromOverlay = requireOk(cache.parseZig(vfs.createSnapshot(), id))
 		assertSame(fromDisk, fromOverlay)
 
 		// Edit, save to disk, and didClose switches FileData.Text -> FileData.Bytes
 		vfs.setOverlay(path, "const k = 20;")
-		val editedOverlay = requireParsed(cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
+		val editedOverlay = requireOk(cache.parseZig(vfs.createSnapshot(), id))
 		assertNotSame(fromOverlay, editedOverlay)
 
 		fs.putText(path, "const k = 20;")
 		vfs.removeOverlay(path)
-		val afterClose = requireParsed(cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
+		val afterClose = requireOk(cache.parseZig(vfs.createSnapshot(), id))
 		assertSame(editedOverlay, afterClose)
 	}
 
@@ -93,11 +94,11 @@ class ParseCacheTest {
 		fs.putText(path, ".{ .x = -0 }")
 		val snapshot = vfs.createSnapshot()
 
-		val zonParsed = requireParsed(cache.parse(snapshot, id, ParseMode.Zon))
-		assertTrue(zonParsed.stream.diagnostics.isNotEmpty())
-		assertSame(zonParsed, requireParsed(cache.parse(snapshot, id, ParseMode.Zon)))
+		val zonParsed = requireOk(cache.parseZon(snapshot, id))
+		assertEquals(listOf(DiagnosticCode.ZonError.NegativeZero), collectSyntaxDiagnostics(zonParsed).map { it.code })
+		assertSame(zonParsed, requireOk(cache.parseZon(snapshot, id)))
 
-		val zigParsed = requireParsed(cache.parse(snapshot, id, ParseMode.Zig))
+		val zigParsed = requireOk(cache.parseZig(snapshot, id))
 		assertNotSame(zonParsed, zigParsed)
 	}
 
@@ -110,15 +111,15 @@ class ParseCacheTest {
 		val id = vfs.intern(path)
 
 		fs.putText(path, "const a = 1;")
-		val p1 = requireParsed(cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
+		val p1 = requireOk(cache.parseZig(vfs.createSnapshot(), id))
 
 		cache.evict(id)
-		val p2 = requireParsed(cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
+		val p2 = requireOk(cache.parseZig(vfs.createSnapshot(), id))
 		assertNotSame(p1, p2)
 
 		fs.remove(path)
 		vfs.sync(path)
-		assertEquals(ParseResult.NotFound, cache.parse(vfs.createSnapshot(), id, ParseMode.Zig))
+		assertEquals(ParseResult.NotFound, cache.parseZig(vfs.createSnapshot(), id))
 	}
 
 	@Test
@@ -137,21 +138,21 @@ class ParseCacheTest {
 		val snapshot = vfs.createSnapshot()
 
 		val singleWeight = DefaultParseCache.computeWeight(
-			assertInstanceOf<ParseResult.Parsed>(ParsedFile.parse(snapshot, hotId, ParseMode.Zig)).file
+			requireOk(parseZig(snapshot, hotId))
 		).toLong()
 
 		// Budget fits one file, not two
 		val cache = DefaultParseCache(maxWeight = singleWeight)
-		val hot = requireParsed(cache.parse(snapshot, hotId, ParseMode.Zig))
-		repeat(5) { assertSame(hot, requireParsed(cache.parse(snapshot, hotId, ParseMode.Zig))) }
+		val hot = requireOk(cache.parseZig(snapshot, hotId))
+		repeat(5) { assertSame(hot, requireOk(cache.parseZig(snapshot, hotId))) }
 
-		val cold = requireParsed(cache.parse(snapshot, coldId, ParseMode.Zig))
+		val cold = requireOk(cache.parseZig(snapshot, coldId))
 		cache.cleanUp()
 
 		// Weight cap keeps at most one entry; W-TinyLFU retains the hot file and evicts the cold one
 		assertEquals(1L, cache.estimatedSize())
-		assertSame(hot, requireParsed(cache.parse(snapshot, hotId, ParseMode.Zig)))
-		assertNotSame(cold, requireParsed(cache.parse(snapshot, coldId, ParseMode.Zig)))
+		assertSame(hot, requireOk(cache.parseZig(snapshot, hotId)))
+		assertNotSame(cold, requireOk(cache.parseZig(snapshot, coldId)))
 	}
 
 	@Test
@@ -171,6 +172,6 @@ class ParseCacheTest {
 		return path
 	}
 
-	private fun requireParsed(result: ParseResult): ParsedFile =
-		assertInstanceOf<ParseResult.Parsed>(result).file
+	private fun <T : ParsedContent> requireOk(result: ParseResult<T>): T =
+		assertInstanceOf<ParseResult.Ok<T>>(result).content
 }

@@ -5,11 +5,10 @@ import com.github.ajalt.mordant.rendering.TextColors.gray
 import com.github.ajalt.mordant.terminal.Terminal
 import com.github.ajalt.mordant.widgets.Panel
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
-import com.zigocracy.sdk.engine.source.SourceFile
+import com.zigocracy.sdk.engine.parse.ParsedContent
 import com.zigocracy.sdk.zig.ZigVersion
 import com.zigocracy.sdk.zig.diagnostics.EnglishDiagnosticLocalizer
 import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
-import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.text.LineMap
 import java.nio.file.Path
 
@@ -17,11 +16,11 @@ internal class RichDiagnosticsFormatter(val contextSize: Int) : DiagnosticsForma
 	override fun report(
 		terminal: Terminal,
 		path: Path,
-		sourceFile: SourceFile,
-		stream: SyntaxStream,
-		theme: SyntaxHighlightTheme
+		content: ParsedContent,
+		diagnostics: List<SyntaxDiagnostic>,
+		theme: SyntaxHighlightTheme,
 	) {
-		val printer = RichStreamPrinter(terminal, path, sourceFile, stream, theme, contextSize)
+		val printer = RichStreamPrinter(terminal, path, content, diagnostics, theme, contextSize)
 		printer.printAll()
 	}
 }
@@ -29,15 +28,15 @@ internal class RichDiagnosticsFormatter(val contextSize: Int) : DiagnosticsForma
 internal class RichStreamPrinter(
 	terminal: Terminal,
 	path: Path,
-	sourceFile: SourceFile,
-	stream: SyntaxStream,
+	content: ParsedContent,
+	diagnostics: List<SyntaxDiagnostic>,
 	theme: SyntaxHighlightTheme,
 	val contextSize: Int,
-) : BaseDiagnosticsPrinter(terminal, path, sourceFile, stream, theme) {
+) : BaseDiagnosticsPrinter(terminal, path, content, diagnostics, theme) {
 
 	override fun onDiagnosticFound(diagnostic: SyntaxDiagnostic, coordinates: LineMap.Coordinates) {
 		val severity = buildSeverity(diagnostic.code)
-		// TODO: Pass the active workspace ZigVersion instead of LATEST_STABLE.
+		// TODO: Pass the active project ZigVersion instead of LATEST_STABLE.
 		val presentation = EnglishDiagnosticLocalizer.localize(diagnostic.code, ZigVersion.LATEST_STABLE)
 
 		terminal.println("$severity: ${presentation.message}")
@@ -51,7 +50,7 @@ internal class RichStreamPrinter(
 	}
 
 	private fun printRichContextBox(targetLineIndex: Int) {
-		val lineMap = sourceFile.lineMap
+		val lineMap = content.lineMap
 		val maxLineIndex = lineMap.getLineCount() - 1
 		val paddingBefore = (contextSize - 1) / 2
 		val paddingAfter = contextSize - 1 - paddingBefore

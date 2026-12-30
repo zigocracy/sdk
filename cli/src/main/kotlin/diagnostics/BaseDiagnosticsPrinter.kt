@@ -6,11 +6,10 @@ import com.github.ajalt.mordant.rendering.TextStyles.reset
 import com.github.ajalt.mordant.terminal.Terminal
 import com.zigocracy.sdk.cli.syntax_highlight.SyntaxHighlightTheme
 import com.zigocracy.sdk.cli.syntax_highlight.TokenStyleApplier
-import com.zigocracy.sdk.engine.source.SourceFile
+import com.zigocracy.sdk.engine.parse.ParsedContent
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticCode
 import com.zigocracy.sdk.zig.diagnostics.DiagnosticSeverity
 import com.zigocracy.sdk.zig.diagnostics.SyntaxDiagnostic
-import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.syntax.TokenEvent
 import com.zigocracy.sdk.zig.text.LineMap
 import java.nio.file.Path
@@ -18,13 +17,13 @@ import java.nio.file.Path
 internal abstract class BaseDiagnosticsPrinter(
 	protected val terminal: Terminal,
 	protected val path: Path,
-	protected val sourceFile: SourceFile,
-	protected val stream: SyntaxStream,
-	protected val theme: SyntaxHighlightTheme
+	protected val content: ParsedContent,
+	protected val diagnostics: List<SyntaxDiagnostic>,
+	protected val theme: SyntaxHighlightTheme,
 ) {
 	fun printAll() {
-		val lineMap = sourceFile.lineMap
-		for (diag in stream.diagnostics) {
+		val lineMap = content.lineMap
+		for (diag in diagnostics) {
 			val coordinates = lineMap.getCoordinates(diag.startOffset)
 			onDiagnosticFound(diag, coordinates)
 			terminal.println()
@@ -54,20 +53,21 @@ internal abstract class BaseDiagnosticsPrinter(
 	}
 
 	protected fun buildSourceLine(lineIndex: Int): String {
-		val lineMap = sourceFile.lineMap
+		val lineMap = content.lineMap
 		val lineRange = lineMap.getLineRange(lineIndex)
+		val events = content.stream.events
 		var trackerOffset = 0
 
 		return buildString {
-			for (index in stream.events.indices) {
-				val event = stream.events[index]
+			for (index in events.indices) {
+				val event = events[index]
 				if (event is TokenEvent) {
 					val tokenEnd = trackerOffset + event.width
 
 					if (tokenEnd > lineRange.first && trackerOffset <= lineRange.last) {
 						val rawTokenText =
-							sourceFile
-								.getTextSlice(trackerOffset, event.width)
+							content.text
+								.substring(trackerOffset, tokenEnd)
 								.replace("\n", "")
 								.replace("\r", "")
 
@@ -75,13 +75,13 @@ internal abstract class BaseDiagnosticsPrinter(
 							rawText = rawTokenText,
 							event = event,
 							tokenStartOffset = trackerOffset,
-							diagnostics = stream.diagnostics,
+							diagnostics = diagnostics,
 							theme = theme
 						)
 						append(formattedToken)
 					}
 
-					trackerOffset += event.width
+					trackerOffset = tokenEnd
 					if (trackerOffset > lineRange.last) break
 				}
 			}

@@ -40,6 +40,26 @@ class CheckSyntaxCliTest {
 	}
 
 	@Test
+	fun `reports Zig AST diagnostics and orders them with parser errors by position`(@TempDir tempDir: Path) {
+		val zigFile = tempDir.resolve("mixed.zig")
+		Files.writeString(
+			zigFile,
+			"""
+				const a = .{ .x = 1, 2 };
+				const b = ;
+			""".trimIndent(),
+		)
+
+		val result = CheckSyntaxCommand().test(listOf("--error-style=gnu", zigFile.toString()))
+
+		assertEquals(1, result.statusCode, "Unexpected output:\n${result.output}")
+		val line1Index = result.output.indexOf("$zigFile:1:")
+		val line2Index = result.output.indexOf("$zigFile:2:")
+		assertTrue(line1Index >= 0, "Expected AST diagnostic on line 1, got:\n${result.output}")
+		assertTrue(line2Index > line1Index, "Expected line 1 AST diagnostic before line 2 parser error:\n${result.output}")
+	}
+
+	@Test
 	fun `missing file reports error`() {
 		val result = CheckSyntaxCommand().test(listOf("nonexistent.zon"))
 

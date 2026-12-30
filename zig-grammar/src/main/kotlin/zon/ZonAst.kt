@@ -7,7 +7,7 @@ import java.math.BigInteger
 import kotlin.text.unicode.CodePoint
 
 /**
- * A parsed and validated ZON document along with all syntax and ZON diagnostics.
+ * Typed, error-tolerant ZON document.
  *
  * ```kotlin
  * val stream = Parser.parseZon(StringTextStream(source))
@@ -16,12 +16,19 @@ import kotlin.text.unicode.CodePoint
  * val version = (struct?.get("version") as? ZonString)?.value
  * ```
  *
+ * [astDiagnostics] contains only the
+ * [ZonError][com.zigocracy.sdk.zig.diagnostics.DiagnosticCode.ZonError] diagnostics reported while
+ * building the document. Lexer and parser diagnostics stay on the source
+ * [SyntaxStream][com.zigocracy.sdk.zig.syntax.SyntaxStream]; call
+ * [mergeDiagnostics][com.zigocracy.sdk.zig.diagnostics.mergeDiagnostics] to combine both lists in
+ * source order.
+ *
  * @see SyntaxStream.toZonAst
  */
 @JvmRecord
 data class ZonDocument(
 	val root: ZonValue,
-	val diagnostics: List<SyntaxDiagnostic>,
+	val astDiagnostics: List<SyntaxDiagnostic>,
 )
 
 /**

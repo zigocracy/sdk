@@ -6,7 +6,7 @@ import com.zigocracy.sdk.zig.syntax.SyntaxStream
 import com.zigocracy.sdk.zig.text.CodeUnits
 
 /**
- * Typed, error-tolerant Abstract Syntax Tree of a parsed Zig document together with its diagnostics.
+ * Typed, error-tolerant Abstract Syntax Tree of a Zig file.
  *
  * Project a [SyntaxStream] into a [ZigDocument] with [SyntaxStream.toZigAst]:
  *
@@ -19,16 +19,18 @@ import com.zigocracy.sdk.zig.text.CodeUnits
  * omitted, grouping parentheses are unwrapped, and literals and quoted identifiers are decoded into
  * JVM values.
  *
- * [diagnostics] holds every lexer and parser diagnostic from the source [SyntaxStream], followed
- * by any [ZigAstError][com.zigocracy.sdk.zig.diagnostics.DiagnosticCode.ZigAstError] reported
- * during projection.
+ * [astDiagnostics] contains only the
+ * [ZigAstError][com.zigocracy.sdk.zig.diagnostics.DiagnosticCode.ZigAstError] diagnostics reported
+ * while building the AST. Lexer and parser diagnostics stay on the source [SyntaxStream]; call
+ * [mergeDiagnostics][com.zigocracy.sdk.zig.diagnostics.mergeDiagnostics] to combine both lists in
+ * source order.
  *
  * @see SyntaxStream.toZigAst
  */
 @JvmRecord
 data class ZigDocument(
 	val root: ZigFile,
-	val diagnostics: List<SyntaxDiagnostic>,
+	val astDiagnostics: List<SyntaxDiagnostic>,
 )
 
 /**

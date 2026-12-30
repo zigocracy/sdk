@@ -15,7 +15,8 @@ import com.zigocracy.sdk.cli.syntax_highlight.HighlightPrinter
 import com.zigocracy.sdk.cli.syntax_highlight.LightSyntaxHighlightTheme
 import com.zigocracy.sdk.engine.parse.ParseMode
 import com.zigocracy.sdk.engine.parse.ParseResult
-import com.zigocracy.sdk.engine.parse.ParsedFile
+import com.zigocracy.sdk.engine.parse.collectSyntaxDiagnostics
+import com.zigocracy.sdk.engine.parse.parseContent
 import com.zigocracy.sdk.engine.vfs.DefaultVfs
 import com.zigocracy.sdk.engine.vfs.OsFileSystem
 import com.zigocracy.sdk.engine.vfs.VfsPath
@@ -91,7 +92,7 @@ internal class HighlightSyntaxCommand : CliktCommand(name = "highlight-syntax") 
 
 			val vfsPath = VfsPath.System.of(path)
 			val fileId = vfs.intern(vfsPath)
-			when (val result = ParsedFile.parse(snapshot, fileId, ParseMode.forPath(vfsPath))) {
+			when (val result = parseContent(snapshot, fileId, ParseMode.forPath(vfsPath))) {
 				is ParseResult.NotFound -> {
 					echo("  ✗ Error: File not found '$path'")
 					hadErrors = true
@@ -112,17 +113,17 @@ internal class HighlightSyntaxCommand : CliktCommand(name = "highlight-syntax") 
 					echo("  ✗ Error: Failed to read file (${result.message})")
 					hadErrors = true
 				}
-				is ParseResult.Parsed -> {
+				is ParseResult.Ok -> {
 					try {
-						val parsed = result.file
+						val content = result.content
 						val highlighter = HighlightPrinter(
 							terminal = terminal,
-							sourceFile = parsed.sourceFile,
-							diagnostics = parsed.stream.diagnostics,
+							content = content,
+							diagnostics = collectSyntaxDiagnostics(content),
 							theme = theme
 						)
 
-						parsed.stream.traverseFromRoot(highlighter)
+						content.stream.traverseFromRoot(highlighter)
 					} catch (e: Exception) {
 						val reason = e.localizedMessage ?: e::class.simpleName ?: "Unknown failure"
 						echo("  ✗ Failed to analyze file ($reason)")

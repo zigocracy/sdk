@@ -74,8 +74,10 @@ data class DurabilityRule(
  * - **Raw bytes or UTF-8 text:** call [VfsSnapshot.read] to get [FileData] (useful for binary
  *   assets or `@embedFile`).
  * - **One-off Zig or ZON parsing:** call
- *   [ParsedFile.parse][com.zigocracy.sdk.engine.parse.ParsedFile.parse] for stateless,
- *   single-pass tools such as a CLI.
+ *   [parseZig][com.zigocracy.sdk.engine.parse.parseZig],
+ *   [parseZon][com.zigocracy.sdk.engine.parse.parseZon], or
+ *   [parseContent][com.zigocracy.sdk.engine.parse.parseContent] for stateless, single-pass tools
+ *   such as a CLI.
  * - **Incremental analysis across edits:** share a
  *   [ParseCache][com.zigocracy.sdk.engine.parse.ParseCache] to reuse parse results across
  *   snapshots (such as in an LSP server or IDE).

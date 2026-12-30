@@ -21,8 +21,8 @@ class ZigAstDeclarationsTest {
 
 		val stream = Parser.parseSyntax(StringTextStream(source))
 		val doc = stream.toZigAst(source)
-		assertSame(stream.diagnostics, doc.diagnostics)
-		assertTrue(doc.diagnostics.isEmpty())
+		assertTrue(stream.diagnostics.isEmpty())
+		assertTrue(doc.astDiagnostics.isEmpty())
 		assertEquals([" Module doc"], doc.root.topLevelDocComments)
 		assertTrue(doc.root.fields.isEmpty())
 
@@ -74,7 +74,7 @@ class ZigAstDeclarationsTest {
 		""".trimIndent()
 
 		val doc = parseAst(source)
-		assertTrue(doc.diagnostics.isEmpty())
+		assertTrue(doc.astDiagnostics.isEmpty())
 
 		val fn = assertInstanceOf<ZigFnDeclaration>(doc.root.declarations.single())
 		assertEquals([" Adds values"], fn.docComments)
@@ -127,7 +127,7 @@ class ZigAstDeclarationsTest {
 		""".trimIndent()
 
 		val doc = parseAst(source)
-		assertTrue(doc.diagnostics.isEmpty())
+		assertTrue(doc.astDiagnostics.isEmpty())
 		assertEquals(3, doc.root.fields.size)
 
 		val f0 = doc.root.fields[0]
@@ -154,7 +154,7 @@ class ZigAstDeclarationsTest {
 		""".trimIndent()
 
 		val doc = parseAst(source)
-		assertTrue(doc.diagnostics.isEmpty())
+		assertTrue(doc.astDiagnostics.isEmpty())
 		assertEquals(4, doc.root.declarations.size)
 
 		val t0 = assertInstanceOf<ZigTestDeclaration>(doc.root.declarations[0])
@@ -169,14 +169,17 @@ class ZigAstDeclarationsTest {
 
 	@Test
 	fun `turns missing identifier into null name and reports invalid quoted declaration names`() {
-		val missingDoc = parseAst("const = 1;")
-		assertFalse(missingDoc.diagnostics.isEmpty())
+		val missingSource = "const = 1;"
+		val missingStream = Parser.parseSyntax(StringTextStream(missingSource))
+		val missingDoc = missingStream.toZigAst(missingSource)
+		assertFalse(missingStream.diagnostics.isEmpty())
+		assertTrue(missingDoc.astDiagnostics.isEmpty())
 		val missingDecl = assertInstanceOf<ZigVarDeclaration>(missingDoc.root.declarations.single())
 		assertNull(missingDecl.name)
 		assertEquals(BigInteger.ONE, assertInstanceOf<ZigIntLiteral>(missingDecl.initializer).value)
 
 		val nullDoc = parseAst("""const @"a\x00b" = 1;""")
 		assertNull(assertInstanceOf<ZigVarDeclaration>(nullDoc.root.declarations.single()).name)
-		assertEquals([DiagnosticCode.ZigAstError.NullByteInIdentifier], nullDoc.diagnostics.map { it.code })
+		assertEquals([DiagnosticCode.ZigAstError.NullByteInIdentifier], nullDoc.astDiagnostics.map { it.code })
 	}
 }

@@ -43,9 +43,7 @@ private class ZonAstBuilder(
 			ZonError(rootRef.start, rootRef.width)
 		}
 
-		val extra = zonDiagnostics
-		val diagnostics = if (extra == null) stream.diagnostics else stream.diagnostics + extra
-		return ZonDocument(root, diagnostics)
+		return ZonDocument(root, zonDiagnostics ?: emptyList())
 	}
 
 	private fun convertExpression(ref: SyntaxRef): ZonValue = when (index.nodeKind(ref)) {
